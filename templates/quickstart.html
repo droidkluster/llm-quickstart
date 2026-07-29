@@ -13,10 +13,11 @@
         <p class="eyebrow">LM Studio Gateway</p>
         <h1>Quickstart</h1>
         <p class="subtitle">
-          Authenticate with OAuth2, configure VS Code Copilot Chat, and start calling the LM Studio REST API in minutes.
+          Authenticate with OAuth2, configure VS Code Copilot Chat, and start calling the
+          OpenAI-compatible inference gateway in minutes.
         </p>
       </div>
-      <a class="docs-link" href="https://lmstudio.ai/docs/developer/rest" target="_blank" rel="noreferrer">
+      <a class="docs-link" href="https://docs.litellm.ai/docs/proxy/user_keys" target="_blank" rel="noreferrer">
         More docs →
       </a>
     </header>
@@ -95,8 +96,19 @@
       </div>
       <pre class="code-block"><code id="cli-vars">export BASE_URL="{{.BaseURL}}"
 export COOKIE_FILE="cookies.txt"
-export MODEL_ID="&lt;MODEL_ID_FROM_V1_MODELS&gt;"</code></pre>
-      <p class="hint">Replace <code>&lt;MODEL_ID_FROM_V1_MODELS&gt;</code> with the first model ID returned by <code>/v1/models</code>.</p>
+export LITELLM_KEY="&lt;YOUR_VIRTUAL_KEY&gt;"
+export MODEL_ID="sonnet-tier"</code></pre>
+      <p class="hint">
+        <strong>Two credentials are required.</strong> Cloudflare Access authenticates
+        <em>you</em> at the edge (the cookie jar above, or a service token), and the
+        inference gateway authenticates the <em>caller</em> with a virtual key sent as
+        <code>Authorization: Bearer</code>. A request with only one of the two is rejected.
+      </p>
+      <p class="hint">
+        <code>MODEL_ID</code> is a <strong>tier name</strong>, not a raw model id — see
+        <a href="#models">List models</a>. Ask the cluster operator to mint you a virtual
+        key; they are issued per caller so usage and budget are attributable.
+      </p>
         </section>
 
         <section class="card" id="models">
@@ -106,7 +118,9 @@ export MODEL_ID="&lt;MODEL_ID_FROM_V1_MODELS&gt;"</code></pre>
         <span>bash</span>
         <button class="copy-button" data-copy-target="models-curl">Copy</button>
       </div>
-      <pre class="code-block"><code id="models-curl">curl -b "$COOKIE_FILE" "$BASE_URL/v1/models"</code></pre>
+      <pre class="code-block"><code id="models-curl">curl -b "$COOKIE_FILE" \
+     -H "Authorization: Bearer $LITELLM_KEY" \
+     "$BASE_URL/v1/models"</code></pre>
       <div class="code-header">
         <span>sample output</span>
         <button class="copy-button" data-copy-target="models-output">Copy</button>
@@ -114,7 +128,19 @@ export MODEL_ID="&lt;MODEL_ID_FROM_V1_MODELS&gt;"</code></pre>
       <pre class="code-block"><code id="models-output">{
   "data": [
     {
-      "id": "lmstudio-community/llama-3.1-8b-instruct",
+      "id": "qwen-tier",
+      "object": "model"
+    },
+    {
+      "id": "sonnet-tier",
+      "object": "model"
+    },
+    {
+      "id": "opus-tier",
+      "object": "model"
+    },
+    {
+      "id": "haiku-tier",
       "object": "model"
     }
   ],
@@ -130,6 +156,7 @@ export MODEL_ID="&lt;MODEL_ID_FROM_V1_MODELS&gt;"</code></pre>
         <button class="copy-button" data-copy-target="chat-nonstream">Copy</button>
       </div>
       <pre class="code-block"><code id="chat-nonstream">curl -b "$COOKIE_FILE" \
+  -H "Authorization: Bearer $LITELLM_KEY" \
   -H "Content-Type: application/json" \
   -d "{\"model\":\"$MODEL_ID\",\"stream\":false,\"messages\":[{\"role\":\"user\",\"content\":\"Hello from quickstart\"}]}" \
   "$BASE_URL/v1/chat/completions"</code></pre>
@@ -158,6 +185,7 @@ export MODEL_ID="&lt;MODEL_ID_FROM_V1_MODELS&gt;"</code></pre>
         <button class="copy-button" data-copy-target="chat-stream">Copy</button>
       </div>
       <pre class="code-block"><code id="chat-stream">curl -N -b "$COOKIE_FILE" \
+  -H "Authorization: Bearer $LITELLM_KEY" \
   -H "Content-Type: application/json" \
   -d "{\"model\":\"$MODEL_ID\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Hello from streaming\"}]}" \
   "$BASE_URL/v1/chat/completions"</code></pre>
@@ -172,10 +200,12 @@ export MODEL_ID="&lt;MODEL_ID_FROM_V1_MODELS&gt;"</code></pre>
       </div>
       <pre class="code-block"><code id="openai-python">from openai import OpenAI
 
-client = OpenAI(base_url="{{.BaseURL}}/v1", api_key="unused")
+# api_key is your inference-gateway virtual key — it becomes the
+# Authorization: Bearer header. It is NOT a Cloudflare Access secret.
+client = OpenAI(base_url="{{.BaseURL}}/v1", api_key="&lt;YOUR_VIRTUAL_KEY&gt;")
 
 response = client.chat.completions.create(
-    model="&lt;MODEL_ID&gt;",
+    model="sonnet-tier",
     messages=[{"role": "user", "content": "Hello from Python"}],
 )
 print(response.choices[0].message.content)</code></pre>
@@ -188,6 +218,12 @@ print(response.choices[0].message.content)</code></pre>
         with <a href="https://auth.rebelscum.network">Authentik</a> and receive a session cookie automatically.
         Headless clients (scripts, CI, agents) must present a Cloudflare Access <strong>service token</strong>
         instead — two headers that bypass the browser OIDC dance.
+      </p>
+      <p>
+        A service token gets you <em>through the edge</em>, but it is no longer sufficient on its own:
+        <code>/v1/*</code> is served by the LiteLLM inference gateway, which needs its own
+        <strong>virtual key</strong> in an <code>Authorization: Bearer</code> header. Send both.
+        Without the key you get <code>401</code> from the gateway even though Cloudflare let you in.
       </p>
       <div class="callout note">
         <strong>Service tokens</strong> are issued in the Cloudflare Zero Trust dashboard under
@@ -202,6 +238,7 @@ CF_CLIENT_SECRET="&lt;CF-Access-Client-Secret&gt;"
 
 curl -H "CF-Access-Client-Id: $CF_CLIENT_ID" \
      -H "CF-Access-Client-Secret: $CF_CLIENT_SECRET" \
+     -H "Authorization: Bearer $LITELLM_KEY" \
      "$BASE_URL/v1/models"</code></pre>
       <div class="code-header">
         <span>bash — streaming chat</span>
@@ -213,6 +250,7 @@ CF_CLIENT_SECRET="&lt;CF-Access-Client-Secret&gt;"
 curl -N \
   -H "CF-Access-Client-Id: $CF_CLIENT_ID" \
   -H "CF-Access-Client-Secret: $CF_CLIENT_SECRET" \
+  -H "Authorization: Bearer $LITELLM_KEY" \
   -H "Content-Type: application/json" \
   -d "{\"model\":\"$MODEL_ID\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}" \
   "$BASE_URL/v1/chat/completions"</code></pre>
@@ -246,8 +284,9 @@ curl -N \
         <li>Open VS Code.</li>
         <li>Go to <strong>File</strong> → <strong>Preferences</strong> → <strong>Settings</strong>.</li>
         <li>Click the <code>{}</code> icon in the top-right to open <code>settings.json</code>.</li>
-        <li>Add the following configuration, using the Client Secret as the <code>apiKey</code> and the Client ID
-          as a custom header:</li>
+        <li>Add the following configuration. <strong>Note the change:</strong> <code>apiKey</code> is sent as
+          <code>Authorization: Bearer</code>, so it must be your <strong>inference-gateway virtual key</strong>
+          — not the CF Access Client Secret. The Cloudflare credentials stay in <code>headers</code>.</li>
       </ol>
       <div class="code-header">
         <span>json</span>
@@ -255,9 +294,9 @@ curl -N \
       </div>
       <pre class="code-block"><code id="vscode-settings">{
   "github.copilot.languageModels": {
-    "lm-studio-ig88": {
+    "rebelscum-gateway": {
       "url": "https://ai.rebelscum.network/v1",
-      "apiKey": "&lt;CF-Access-Client-Secret&gt;",
+      "apiKey": "&lt;YOUR_VIRTUAL_KEY&gt;",
       "headers": {
         "CF-Access-Client-Id": "&lt;CF-Access-Client-Id&gt;",
         "CF-Access-Client-Secret": "&lt;CF-Access-Client-Secret&gt;"
@@ -265,7 +304,10 @@ curl -N \
     }
   }
 }</code></pre>
-      <p>Replace <code>&lt;CF-Access-Client-Id&gt;</code> and <code>&lt;CF-Access-Client-Secret&gt;</code> with the values from Step 1.</p>
+      <p>Replace <code>&lt;CF-Access-Client-Id&gt;</code> and <code>&lt;CF-Access-Client-Secret&gt;</code> with the values from Step 1,
+      and <code>&lt;YOUR_VIRTUAL_KEY&gt;</code> with the inference-gateway key from the cluster operator.
+      Model ids are tier names (<code>sonnet-tier</code>, <code>opus-tier</code>, <code>haiku-tier</code>,
+      <code>qwen-tier</code>).</p>
 
       <h3>Troubleshooting</h3>
       <ul class="troubleshooting-list">
@@ -304,7 +346,13 @@ curl -N \
       <ul>
         <li><strong>401/403:</strong> Your account is not on the allowlist or your cookie has expired. Re-authenticate.</li>
         <li><strong>302 redirect:</strong> You are not logged in. Refresh the page to trigger the OAuth flow.</li>
-        <li><strong>Model not found:</strong> Run <code>/v1/models</code> and paste a valid model ID.</li>
+        <li><strong>Model not found:</strong> Run <code>/v1/models</code> and use one of the
+          <strong>tier names</strong> it returns (<code>sonnet-tier</code>, <code>opus-tier</code>,
+          <code>haiku-tier</code>, <code>qwen-tier</code>). Raw upstream model ids are not accepted.</li>
+        <li><strong>401 from the gateway (but Cloudflare let you through):</strong> the
+          <code>Authorization: Bearer</code> virtual key is missing, wrong, or revoked. CF Access and the
+          gateway are separate checks — passing one does not satisfy the other. Ask the cluster operator
+          to re-issue a key.</li>
         <li><strong>Streaming stalls:</strong> Verify <code>stream=true</code> and that your client supports SSE.</li>
       </ul>
         </section>
@@ -323,7 +371,7 @@ curl -N \
 
     <footer class="footer">
       <span>Need more?</span>
-      <a href="https://lmstudio.ai/docs/developer/rest" target="_blank" rel="noreferrer">
+      <a href="https://docs.litellm.ai/docs/proxy/user_keys" target="_blank" rel="noreferrer">
         LM Studio REST docs
       </a>
     </footer>
