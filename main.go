@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -18,8 +20,8 @@ import (
 )
 
 const (
-	baseURL       = "https://ai.rebelscum.network"
-	cookieName    = "_oauth2_proxy"
+	baseURL    = "https://ai.rebelscum.network"
+	cookieName = "_oauth2_proxy"
 	// TODO: Verify this Client ID with Authentik configuration
 	oauthAudience = "ai.rebelscum.network"
 )
@@ -30,8 +32,8 @@ const (
 
 // ToolDefinition is the OpenAI-compatible tool schema sent to the LLM.
 type ToolDefinition struct {
-	Type     string       `json:"type"`
-	Function FunctionDef  `json:"function"`
+	Type     string      `json:"type"`
+	Function FunctionDef `json:"function"`
 }
 
 type FunctionDef struct {
@@ -348,6 +350,85 @@ type sessionResponse struct {
 	CookiePresent    bool   `json:"cookiePresent"`
 }
 
+// ── LiteLLM machine-to-machine proxy ────────────────────────────────────────
+//
+// /studio used to point straight at LM Studio on ig88 (`/lmstudio-api`), which
+// bypassed the LiteLLM inference gateway entirely — so studio traffic produced
+// no gateway metrics and could not reach the Claude Max account ladder.
+//
+// The browser cannot call LiteLLM directly: the studio page authenticates the
+// HUMAN at the edge (Cloudflare Access -> Authentik OIDC) and carries only a
+// cookie, while LiteLLM authenticates the CALLER with a bearer key. LiteLLM OSS
+// has no cookie/JWT path (enable_jwt_auth is enterprise-only). So the two auth
+// models are bridged HERE: the edge proves who the user is, and this process
+// then talks machine-to-machine to LiteLLM with a service credential that never
+// reaches the browser.
+const litellmProxyPrefix = "/studio/api/llm"
+
+var (
+	litellmURL = envOrDefault("LITELLM_URL", "http://inference-gateway-litellm.inference-gateway.svc.cluster.local:4000")
+	litellmKey = os.Getenv("LITELLM_API_KEY")
+)
+
+// litellmAllowedPaths is an ALLOWLIST, not a filter. Anyone past the edge auth
+// can reach this proxy, and the service credential it attaches is far more
+// privileged than a chat session needs — without this, an authenticated user
+// could drive LiteLLM's admin API (/key/generate, /user/new, /model/new, the
+// spend endpoints) using our key. Only inference paths the studio page actually
+// calls are forwarded; everything else is refused before the key is attached.
+var litellmAllowedPaths = map[string]bool{
+	"/v1/models":           true,
+	"/v1/chat/completions": true,
+	"/v1/completions":      true,
+	"/v1/embeddings":       true,
+}
+
+func newLiteLLMProxy() http.Handler {
+	target, err := url.Parse(litellmURL)
+	if err != nil {
+		log.Fatalf("invalid LITELLM_URL %q: %v", litellmURL, err)
+	}
+	proxy := &httputil.ReverseProxy{
+		Director: func(req *http.Request) {
+			req.URL.Scheme = target.Scheme
+			req.URL.Host = target.Host
+			req.Host = target.Host
+			// Never forward the caller's own credentials upstream: the user's
+			// edge cookie is meaningless to LiteLLM, and an inbound
+			// Authorization header would let a browser supply its own key.
+			req.Header.Del("Cookie")
+			req.Header.Del("Authorization")
+			req.Header.Set("Authorization", "Bearer "+litellmKey)
+		},
+		// -1 = flush immediately, required for streaming chat completions (SSE);
+		// the default buffering would stall tokens until the response completed.
+		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			log.Printf("litellm proxy error for %s: %v", r.URL.Path, err)
+			http.Error(w, "upstream gateway unavailable", http.StatusBadGateway)
+		},
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if litellmKey == "" {
+			// Fail loudly rather than sending an unauthenticated request that
+			// LiteLLM would reject with a confusing 401.
+			log.Printf("litellm proxy: LITELLM_API_KEY is not set; refusing %s", r.URL.Path)
+			http.Error(w, "gateway credential not configured", http.StatusServiceUnavailable)
+			return
+		}
+		upstream := strings.TrimPrefix(r.URL.Path, litellmProxyPrefix)
+		if upstream == "" || !strings.HasPrefix(upstream, "/") {
+			upstream = "/" + upstream
+		}
+		if !litellmAllowedPaths[upstream] {
+			http.Error(w, "path not permitted through the studio gateway proxy", http.StatusForbidden)
+			return
+		}
+		r.URL.Path = upstream
+		proxy.ServeHTTP(w, r)
+	})
+}
+
 func main() {
 	tmpl := template.Must(template.New("quickstart").Parse(quickstartTemplate))
 
@@ -374,12 +455,15 @@ func main() {
 	mux.Handle("/studio/api/tools/list", noCache(http.HandlerFunc(handleToolsList)))
 	mux.Handle("/studio/api/tools/execute", noCache(http.HandlerFunc(handleToolsExecute)))
 
+	// ── LiteLLM gateway proxy (machine-to-machine) ──────────
+	mux.Handle(litellmProxyPrefix+"/", newLiteLLMProxy())
+
 	server := &http.Server{
 		Addr:    ":8080",
 		Handler: mux,
 	}
 
-	log.Printf("llm-quickstart listening on :8080 (searxng=%s, tools=%d)", searxngURL, len(registeredTools))
+	log.Printf("llm-quickstart listening on :8080 (searxng=%s, tools=%d, litellm=%s, key=%t)", searxngURL, len(registeredTools), litellmURL, litellmKey != "")
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("server error: %v", err)
 	}
