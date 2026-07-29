@@ -55,6 +55,34 @@
       color: var(--text-color);
       font-size: 0.95rem;
     }
+    /* Generation-param controls (thinking / temperature) */
+    .gen-param {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      margin-right: 0.5rem;
+      margin-bottom: 0.5rem;
+      font-size: 0.85rem;
+      color: var(--text-color);
+      white-space: nowrap;
+    }
+    .gen-param select,
+    .gen-param input[type="range"] { vertical-align: middle; }
+    .gen-param input[type="range"] { width: 90px; }
+    .gen-param input[type="range"]:disabled { opacity: 0.4; }
+    #temp-value { min-width: 3.5em; display: inline-block; opacity: 0.85; }
+
+    /* Collapsed reasoning ("thinking") block */
+    details.reasoning {
+      margin: 0.4rem 0 0.6rem;
+      border-left: 2px solid var(--accent-color);
+      padding: 0.25rem 0 0.25rem 0.6rem;
+      opacity: 0.85;
+      font-size: 0.9rem;
+    }
+    details.reasoning > summary { cursor: pointer; opacity: 0.8; }
+    details.reasoning pre { white-space: pre-wrap; margin: 0.4rem 0 0; }
+
     /* Model selection dropdown */
     #model-select {
       padding: 0.5rem;
@@ -536,6 +564,20 @@
       <select id="model-select" disabled>
         <option value="">Select a model</option>
       </select>
+      <label class="gen-param" title="Sent as chat_template_kwargs.enable_thinking. Leave on Default to let the gateway decide per model.">
+        Thinking
+        <select id="thinking-mode">
+          <option value="">Default</option>
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <label class="gen-param" title="Only sent when overridden - otherwise the gateway applies its per-model default.">
+        <input type="checkbox" id="temp-override" />
+        Temp
+        <input type="range" id="temp-slider" min="0" max="2" step="0.05" value="0.7" disabled />
+        <span id="temp-value">default</span>
+      </label>
       <div id="tool-container" style="position:relative;">
         <button id="tool-toggle" title="Select tools to enable"><i class="fas fa-wrench"></i> Tools</button>
         <div id="tool-dropdown">
@@ -1064,14 +1106,34 @@
 
     // ── Non-streaming completion (used for tool-call rounds) ──
 
+    // Attach generation params ONLY when explicitly set.
+    //
+    // Deliberate: the inference gateway applies sensible per-model defaults for
+    // any field we omit, and anything sent unconditionally overrides that. The
+    // page used to send `max_tokens: -1` on every request - an LM Studio idiom
+    // meaning "unlimited" that the gateway does not share. Against LiteLLM it
+    // clamps generation to a SINGLE token (finish_reason "length",
+    // completion_tokens 1), so replies arrived as one stray word. Omitting the
+    // field is what "unlimited" actually means here.
+    function applyGenerationParams(payload) {
+      const mode = document.getElementById('thinking-mode')?.value;
+      if (mode === 'on' || mode === 'off') {
+        // Same contract the rest of the fleet uses for qwen thinking models;
+        // harmless on models that ignore it.
+        payload.chat_template_kwargs = { enable_thinking: mode === 'on' };
+      }
+      if (document.getElementById('temp-override')?.checked) {
+        payload.temperature = parseFloat(document.getElementById('temp-slider').value);
+      }
+      return payload;
+    }
+
     async function chatCompletionNonStreaming(serverUrl, messages, includeTools) {
-      const payload = {
+      const payload = applyGenerationParams({
         model: currentModel,
         messages: messages,
-        temperature: 0.7,
-        max_tokens: -1,
         stream: false
-      };
+      });
       if (includeTools && toolsEnabled && availableTools.length > 0) {
         // Build tools array from checkboxes
         const enabledTools = availableTools.filter((_, i) => 
@@ -1100,13 +1162,11 @@
     // ── Streaming reader (final generation only) ─────────────
 
     async function streamChatCompletion(serverUrl, messages, contentDiv, messageElement) {
-      const payload = {
+      const payload = applyGenerationParams({
         model: currentModel,
         messages: messages,
-        temperature: 0.7,
-        max_tokens: -1,
         stream: true
-      };
+      });
       // No tools on the final streaming pass — we want pure generation.
 
       const response = await fetch(`${serverUrl}/v1/chat/completions`, {
@@ -1120,6 +1180,9 @@
         const errBody = await response.text().catch(() => '');
         throw new Error(`Server returned ${response.status}: ${errBody.slice(0, 300)}`);
       }
+
+      let accumulatedReasoning = '';
+      let reasoningEl = null;
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -1140,6 +1203,21 @@
               try {
                 const parsed = JSON.parse(dataStr);
                 const delta = parsed.choices[0].delta;
+                // Thinking models stream their reasoning in a SEPARATE
+                // `reasoning_content` field rather than inline <think> tags.
+                // Dropping it (the old behaviour) made the UI look frozen for
+                // the whole reasoning phase, since `content` only starts
+                // arriving at the very end. Surface it collapsed instead.
+                if (delta && delta.reasoning_content) {
+                  accumulatedReasoning += delta.reasoning_content;
+                  if (!reasoningEl) {
+                    reasoningEl = document.createElement('details');
+                    reasoningEl.className = 'reasoning';
+                    reasoningEl.innerHTML = '<summary>Thinking...</summary><pre></pre>';
+                    contentDiv.parentNode.insertBefore(reasoningEl, contentDiv);
+                  }
+                  reasoningEl.querySelector('pre').textContent = accumulatedReasoning;
+                }
                 if (delta && delta.content) {
                   // Remove thinking indicator on first token
                   if (!firstTokenReceived) {
@@ -1423,6 +1501,20 @@
     newChatButton.addEventListener('click', () => { createNewChat(); });
     toggleSidebarButton.addEventListener('click', () => { chatSidebar.classList.toggle('collapsed'); });
     
+    // Temperature override: the slider stays inert (and unsent) until ticked,
+    // so the gateway default applies unless the operator opts out of it.
+    const tempOverride = document.getElementById('temp-override');
+    const tempSlider = document.getElementById('temp-slider');
+    const tempValue = document.getElementById('temp-value');
+    function syncTemp() {
+      const on = tempOverride.checked;
+      tempSlider.disabled = !on;
+      tempValue.textContent = on ? Number(tempSlider.value).toFixed(2) : 'default';
+    }
+    tempOverride.addEventListener('change', syncTemp);
+    tempSlider.addEventListener('input', syncTemp);
+    syncTemp();
+
     serverUrlInput.focus();
   </script>
 </body>
