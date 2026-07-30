@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -121,6 +122,13 @@ func executeTool(name string, args json.RawMessage) ToolCallResponse {
 	case "fetch_page":
 		return executeFetchPage(args)
 	default:
+		// Server-executed MCP-backed tools (read-only, fail-closed). The
+		// registry gates the name before any network I/O.
+		if mcpTools != nil {
+			if _, ok := mcpTools.Lookup(name); ok {
+				return mcpTools.Execute(context.Background(), name, args)
+			}
+		}
 		return ToolCallResponse{Name: name, Error: fmt.Sprintf("unknown tool: %s", name)}
 	}
 }
@@ -430,6 +438,13 @@ func newLiteLLMProxy() http.Handler {
 }
 
 func main() {
+	// Enable server-executed MCP tools only when Authentik is configured and
+	// the kill switch is unset. Otherwise /studio is byte-identical to today.
+	if authentikURL := os.Getenv("AUTHENTIK_BASE_URL"); authentikURL != "" && !isTrue(os.Getenv("MCP_TOOLS_DISABLED")) {
+		mcpTools = newMCPRegistry(authentikURL)
+		log.Printf("mcp tools enabled (authentik configured)")
+	}
+
 	tmpl := template.Must(template.New("quickstart").Parse(quickstartTemplate))
 
 	assetsSub, err := fs.Sub(assetsFS, "assets")
@@ -588,7 +603,11 @@ func handleToolsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	resp := ToolsListResponse{Tools: registeredTools}
+	tools := registeredTools
+	if mcpTools != nil {
+		tools = append(append([]ToolDefinition{}, registeredTools...), mcpTools.ToolDefs(r.Context())...)
+	}
+	resp := ToolsListResponse{Tools: tools}
 	if err := json.NewEncoder(w).Encode(resp); err != nil {
 		log.Printf("[tools] failed to encode tools list: %v", err)
 	}
