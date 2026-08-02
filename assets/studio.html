@@ -2,532 +2,455 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>LM Studio Chat</title>
-  <!-- Google Font -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rebelscum // studio</title>
+  <!-- Display + body + mono type -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <!-- Highlight.js CSS for code blocks -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/atom-one-dark.min.css" />
   <style>
     :root {
-      /* Purple themed color scheme */
-      --background-color: #1e0a3c;
-      --text-color: #ffffff;
-      --input-background: #2c0f4b;
-      --user-message-color: #6c2d8c;
-      --assistant-message-color: #442a6f;
-      --button-color: #8e44ad;
-      --accent-color: #bb86fc;
-      --border-radius: 8px;
-      --transition-speed: 0.3s;
-      --shadow: 0 2px 8px rgba(0,0,0,0.3);
+      /* Rebel Ops — amber/cyan phosphor on space-black */
+      --bg:        #0a0d12;
+      --bg-2:      #0c1017;
+      --surface:   #12181f;
+      --surface-2: #171e27;
+      --surface-3: #1c2530;
+      --line:      #232c38;
+      --line-2:    #303c4c;
+      --txt:       #e7ebf0;
+      --txt-dim:   #94a0b0;
+      --txt-faint: #5f6b7a;
+      --amber:     #ffb02e;
+      --amber-dim: #c98a2a;
+      --amber-soft:#ffca6b;
+      --cyan:      #4fd6cf;
+      --cyan-dim:  #2f8f8a;
+      --red:       #ff5a7a;
+      --green:     #8bd450;
+      --user-msg:  #14252c;
+      --assist-msg:#151c26;
+      --radius:    10px;
+      --radius-sm: 6px;
+      --shadow:    0 8px 30px rgba(0,0,0,0.45);
+      --glow-amber: 0 0 0 1px rgba(255,176,46,0.35), 0 0 18px rgba(255,176,46,0.18);
+      --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+      --sans: 'IBM Plex Sans', system-ui, sans-serif;
+      --display: 'Chakra Petch', system-ui, sans-serif;
+      --transition: 0.22s cubic-bezier(0.4,0,0.2,1);
     }
     * { box-sizing: border-box; }
-    body, html {
-      font-family: 'Inter', sans-serif;
-      margin: 0;
-      padding: 0;
-      height: 100%;
-      background-color: var(--background-color);
-      color: var(--text-color);
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg);
+      color: var(--txt);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
     }
+    body {
+      /* Layered HUD atmosphere: faint grid + scanlines + corner vignette */
+      background-image:
+        radial-gradient(120% 90% at 50% -10%, rgba(255,176,46,0.06), transparent 55%),
+        radial-gradient(80% 60% at 100% 110%, rgba(79,214,207,0.05), transparent 60%),
+        linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 46px 46px, 46px 46px;
+      background-attachment: fixed;
+    }
+    body::after {
+      /* CRT scanline overlay */
+      content: "";
+      position: fixed; inset: 0; pointer-events: none; z-index: 9999;
+      background: repeating-linear-gradient(180deg, rgba(0,0,0,0.11) 0 1px, transparent 1px 3px);
+      mix-blend-mode: multiply; opacity: 0.5;
+    }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; border: 2px solid var(--bg); }
+    ::-webkit-scrollbar-thumb:hover { background: var(--amber-dim); }
+
     #app { display: flex; flex-direction: column; height: 100%; }
-    /* Header: Server URL & Model Selection */
-    #server-url-container {
-      padding: 0.75rem;
-      background-color: var(--input-background);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      box-shadow: var(--shadow);
-    }
-    #server-url {
-      flex-grow: 1;
-      padding: 0.5rem 0.75rem;
-      margin-right: 0.5rem;
-      margin-bottom: 0.5rem;
-      border: none;
-      border-radius: var(--border-radius);
-      background-color: var(--background-color);
-      color: var(--text-color);
-      font-size: 0.95rem;
-    }
-    /* Generation-param controls (thinking / temperature) */
-    .gen-param {
-      display: flex;
-      align-items: center;
-      gap: 0.35rem;
-      margin-right: 0.5rem;
-      margin-bottom: 0.5rem;
-      font-size: 0.85rem;
-      color: var(--text-color);
-      white-space: nowrap;
-    }
-    .gen-param select,
-    .gen-param input[type="range"] { vertical-align: middle; }
-    .gen-param input[type="range"] { width: 90px; }
-    .gen-param input[type="range"]:disabled { opacity: 0.4; }
-    #temp-value { min-width: 3.5em; display: inline-block; opacity: 0.85; }
 
-    /* Collapsed reasoning ("thinking") block */
-    details.reasoning {
-      margin: 0.4rem 0 0.6rem;
-      border-left: 2px solid var(--accent-color);
-      padding: 0.25rem 0 0.25rem 0.6rem;
-      opacity: 0.85;
-      font-size: 0.9rem;
+    /* ── HUD header ─────────────────────────────────────────── */
+    #hud {
+      background: linear-gradient(180deg, var(--surface-2), var(--surface));
+      border-bottom: 1px solid var(--line);
+      position: relative;
+      z-index: 20;
     }
-    details.reasoning > summary { cursor: pointer; opacity: 0.8; }
-    details.reasoning pre { white-space: pre-wrap; margin: 0.4rem 0 0; }
+    #hud::before {
+      /* animated amber scan line along the top edge */
+      content: ""; position: absolute; left: 0; top: 0; height: 2px; width: 100%;
+      background: linear-gradient(90deg, transparent, var(--amber), transparent);
+      background-size: 40% 100%; background-repeat: no-repeat;
+      animation: hudScan 6s linear infinite; opacity: 0.7;
+    }
+    @keyframes hudScan { 0% { background-position: -40% 0; } 100% { background-position: 140% 0; } }
 
-    /* Model selection dropdown */
-    #model-select {
-      padding: 0.5rem;
-      font-size: 0.95rem;
-      margin-right: 0.5rem;
-      border: none;
-      border-radius: var(--border-radius);
-      background-color: var(--background-color);
-      color: var(--text-color);
+    #hud-top {
+      display: flex; align-items: center; gap: 0.85rem;
+      padding: 0.7rem 1rem; flex-wrap: wrap;
     }
-    #connect-button {
-      padding: 0.55rem 1rem;
-      background-color: var(--button-color);
-      color: var(--text-color);
-      border: none;
-      border-radius: var(--border-radius);
-      cursor: pointer;
-      font-size: 0.95rem;
-      transition: background-color var(--transition-speed);
+    .brand {
+      font-family: var(--display); font-weight: 700; font-size: 1.05rem;
+      letter-spacing: 0.14em; text-transform: uppercase;
+      display: flex; align-items: baseline; gap: 0.5rem; white-space: nowrap;
+      animation: fadeDown 0.5s both;
     }
-    #connect-button:hover { background-color: var(--accent-color); }
+    .brand .glyph { color: var(--amber); text-shadow: 0 0 12px rgba(255,176,46,0.6); font-size: 1.1rem; }
+    .brand .name { color: var(--txt); }
+    .brand .sub { font-size: 0.72rem; letter-spacing: 0.28em; color: var(--cyan); font-weight: 500; font-style: normal; }
+
+    .spacer { flex: 1 1 auto; }
+
+    /* status pill w/ LED */
     #connection-status {
-      width: 100%;
-      text-align: center;
-      padding: 0.5rem;
-      font-size: 0.85rem;
-      background-color: var(--input-background);
-      color: #ddd;
+      font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--txt-faint);
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      padding: 0.35rem 0.7rem; border: 1px solid var(--line-2);
+      border-radius: 999px; background: var(--bg-2); white-space: nowrap;
+      transition: color var(--transition), border-color var(--transition);
     }
-    /* Main content: sidebar + chat area */
-    #main-content {
-      display: flex;
-      flex-grow: 1;
-      overflow: hidden;
+    #connection-status::before {
+      content: ""; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--txt-faint); box-shadow: 0 0 0 3px rgba(95,107,122,0.15);
     }
-    /* Chat sidebar */
-    #chat-sidebar {
-      width: 250px;
-      background-color: var(--input-background);
-      border-right: 1px solid #333;
-      overflow: hidden;
-      transition: width var(--transition-speed) ease;
-      position: relative;
-      flex-shrink: 0;
+    #connection-status.online { color: var(--green); border-color: rgba(139,212,80,0.4); }
+    #connection-status.online::before {
+      background: var(--green); box-shadow: 0 0 0 3px rgba(139,212,80,0.18), 0 0 10px rgba(139,212,80,0.7);
+      animation: ledPulse 2s ease-in-out infinite;
     }
-    #chat-sidebar.collapsed { width: 40px; }
-    /* Toggle sidebar button (right offset) */
-    #toggle-sidebar {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      background-color: var(--button-color);
-      border: none;
-      border-radius: 50%;
-      width: 30px;
-      height: 30px;
-      color: var(--text-color);
-      cursor: pointer;
-      transition: background-color var(--transition-speed);
-      z-index: 10;
+    @keyframes ledPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+    /* generic HUD controls */
+    #model-select, #server-url, #thinking-mode, #max-rounds, #preset-select {
+      font-family: var(--mono); font-size: 0.82rem;
+      background: var(--bg-2); color: var(--txt);
+      border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+      padding: 0.45rem 0.6rem; transition: border-color var(--transition), box-shadow var(--transition);
     }
-    #toggle-sidebar:hover { background-color: var(--accent-color); }
-    /* Sidebar content */
-    .sidebar-content {
-      padding: 1rem;
-      transition: opacity var(--transition-speed) ease;
+    #model-select:focus, #server-url:focus, #thinking-mode:focus,
+    #max-rounds:focus, #preset-select:focus, #system-prompt:focus, #user-input:focus {
+      outline: none; border-color: var(--amber); box-shadow: var(--glow-amber);
     }
-    #chat-sidebar.collapsed .sidebar-content {
-      opacity: 0;
-      pointer-events: none;
+    #model-select { max-width: 230px; }
+    #model-select:disabled { opacity: 0.5; }
+
+    .hud-btn {
+      font-family: var(--display); font-weight: 600; font-size: 0.78rem;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      background: var(--surface-3); color: var(--txt);
+      border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+      padding: 0.5rem 0.9rem; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 0.45rem; white-space: nowrap;
+      transition: all var(--transition);
     }
-    #chat-sidebar-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1rem;
-      font-size: 1.1rem;
-      font-weight: 600;
+    .hud-btn:hover { border-color: var(--amber); color: var(--amber-soft); }
+    .hud-btn.primary { background: var(--amber); color: #1a1200; border-color: var(--amber); }
+    .hud-btn.primary:hover { background: var(--amber-soft); box-shadow: var(--glow-amber); color: #1a1200; }
+    .hud-btn.active { border-color: var(--amber); color: var(--amber); background: rgba(255,176,46,0.08); }
+    .hud-btn i { font-size: 0.85em; }
+
+    #hud-bottom {
+      display: flex; align-items: center; gap: 0.75rem 1rem; flex-wrap: wrap;
+      padding: 0 1rem 0.7rem;
     }
-    #new-chat-button {
-      width: 100%;
-      padding: 0.5rem;
-      border: none;
-      border-radius: var(--border-radius);
-      background-color: var(--button-color);
-      color: var(--text-color);
-      cursor: pointer;
-      margin-bottom: 1rem;
-      transition: background-color var(--transition-speed);
-      font-size: 0.9rem;
+    .field-label {
+      font-family: var(--display); font-size: 0.68rem; letter-spacing: 0.14em;
+      text-transform: uppercase; color: var(--txt-dim); margin-right: 0.15rem;
     }
-    #new-chat-button:hover { background-color: var(--accent-color); }
-    #chat-list { list-style: none; padding: 0; margin: 0; }
-    /* Chat titles */
-    #chat-list li {
-      padding: 0.75rem;
-      border-radius: var(--border-radius);
-      margin-bottom: 0.5rem;
-      background-color: var(--background-color);
-      cursor: pointer;
-      transition: background-color var(--transition-speed);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      font-size: 0.9rem;
-      position: relative;
+    .gen-param {
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      font-family: var(--mono); font-size: 0.78rem; color: var(--txt-dim); white-space: nowrap;
     }
-    #chat-list li:hover { background-color: var(--input-background); }
-    #chat-list li.active { background-color: var(--button-color); font-weight: 600; }
-    /* Custom context menu for deleting chats */
-    #context-menu {
-      display: none;
-      position: absolute;
-      background-color: var(--button-color);
-      color: var(--text-color);
-      padding: 0.5rem;
-      border-radius: 4px;
-      z-index: 1000;
-      cursor: pointer;
-      font-size: 0.9rem;
-    }
-    /* Chat section */
-    #chat-section {
-      flex-grow: 1;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      background: linear-gradient(135deg, #2c0f4b, #1e0a3c);
-      padding: 1rem;
-      border-radius: 10px;
-      margin: 1rem;
-    }
-    #chat-container {
-      flex-grow: 1;
-      overflow-y: auto;
-      padding: 1rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-      background: rgba(255,255,255,0.05);
-      border-radius: 8px;
-    }
-    /* Message card styling */
-    .message {
-      max-width: 85%;
-      padding: 0.75rem 1rem;
-      border-radius: var(--border-radius);
-      word-wrap: break-word;
-      font-size: 0.95rem;
-      line-height: 1.5;
-      background-color: var(--assistant-message-color);
-      box-shadow: var(--shadow);
-      animation: fadeIn 0.3s ease;
-    }
-    .user-message { align-self: flex-end; background-color: var(--user-message-color); }
-    .assistant-message { align-self: flex-start; background-color: var(--assistant-message-color); }
-    .message-header {
-      font-weight: 600;
-      margin-bottom: 0.35rem;
-      font-size: 0.85rem;
-    }
-    .message-model {
-      font-size: 0.75rem;
-      color: #ccc;
-      margin-bottom: 0.35rem;
-    }
-    .message-content { margin-bottom: 0.5rem; }
-    .message-metrics { font-size: 0.75rem; color: #ccc; text-align: right; }
-    /* Enhanced Markdown styling */
-    .message-content h1,
-    .message-content h2,
-    .message-content h3,
-    .message-content h4,
-    .message-content h5,
-    .message-content h6 {
-      margin: 0.5rem 0;
-      font-weight: 600;
-    }
-    .message-content p { margin: 0.5rem 0; line-height: 1.6; }
-    .message-content code {
-      background-color: rgba(27,31,35,0.15);
-      padding: 0.2em 0.4em;
-      border-radius: 4px;
-      font-family: Consolas, Monaco, 'Andale Mono', 'Ubuntu Mono', monospace;
-    }
-    .message-content pre {
-      background-color: #282c34;
-      color: #abb2bf;
-      padding: 0.8rem;
-      overflow-x: auto;
-      border-radius: 6px;
-      margin: 0.5rem 0;
-    }
-    .message-content blockquote {
-      border-left: 4px solid var(--button-color);
-      margin: 1rem 0;
-      padding: 0.5rem 1rem;
-      color: #ccc;
-      background: rgba(142,68,173,0.1);
-    }
-    /* Input container */
-    #input-container {
-      padding: 0.75rem;
-      background-color: rgba(44,15,75,0.8);
-      border-top: 1px solid #333;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      box-shadow: var(--shadow);
-      border-radius: 10px;
-    }
-    /* Image upload button */
-    #upload-button {
-      background-color: var(--button-color);
-      color: var(--text-color);
-      border: none;
-      border-radius: 50%;
-      width: 2.75rem;
-      height: 2.75rem;
-      cursor: pointer;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      transition: background-color var(--transition-speed);
-    }
-    #upload-button:hover { background-color: var(--accent-color); }
-    /* Image preview */
-    #image-preview { display: none; max-width: 50px; }
-    #user-input {
-      flex-grow: 1;
-      padding: 0.6rem 0.75rem;
-      border: none;
-      border-radius: var(--border-radius);
-      background-color: var(--background-color);
-      color: var(--text-color);
-      font-size: 0.95rem;
-    }
-    #user-input::placeholder { color: #bbb; }
-    #send-button {
-      background-color: var(--button-color);
-      color: var(--text-color);
-      border: none;
-      border-radius: 50%;
-      width: 2.75rem;
-      height: 2.75rem;
-      cursor: pointer;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      transition: background-color var(--transition-speed);
-    }
-    #send-button:hover { background-color: var(--accent-color); }
-    @media (max-width: 480px) {
-      .message { max-width: 90%; }
-      #server-url-container { flex-direction: column; align-items: stretch; }
-      #server-url, #connect-button, #model-select { width: 100%; margin-right: 0; margin-bottom: 0.5rem; }
-      #chat-sidebar { display: none; }
-    }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    /* Copy code button styles */
-    .copy-btn {
-      position: absolute;
-      top: 5px;
-      right: 5px;
-      background-color: var(--accent-color);
-      color: var(--text-color);
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-size: 0.75rem;
-      padding: 2px 6px;
-      opacity: 0.8;
-      transition: opacity 0.2s;
-    }
-    .copy-btn:hover { opacity: 1; }
-    /* Tool toggle button */
+    .gen-param input[type="range"] { width: 96px; accent-color: var(--amber); vertical-align: middle; }
+    .gen-param input[type="range"]:disabled { opacity: 0.35; }
+    .gen-param input[type="checkbox"] { accent-color: var(--amber); width: 15px; height: 15px; }
+    #temp-value { min-width: 3.6em; display: inline-block; color: var(--amber-soft); }
+    #max-rounds { width: 4.2rem; text-align: center; }
+
+    .divider { width: 1px; height: 22px; background: var(--line-2); }
+
+    #server-url { min-width: 150px; }
+
+    /* ── Tools dropdown ─────────────────────────────────────── */
+    #tool-container { position: relative; }
     #tool-toggle {
-      padding: 0.5rem 0.75rem;
-      font-size: 0.85rem;
-      border: 2px solid #555;
-      border-radius: var(--border-radius);
-      background-color: transparent;
-      color: #999;
-      cursor: pointer;
-      transition: all var(--transition-speed);
-      display: flex;
-      align-items: center;
-      gap: 0.35rem;
-      white-space: nowrap;
-      position: relative;
+      font-family: var(--display); font-weight: 600; font-size: 0.78rem;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      padding: 0.5rem 0.85rem; border: 1px solid var(--line-2);
+      border-radius: var(--radius-sm); background: var(--surface-3); color: var(--txt-dim);
+      cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem;
+      white-space: nowrap; transition: all var(--transition);
     }
-    #tool-toggle.active {
-      border-color: var(--accent-color);
-      color: var(--accent-color);
-      background-color: rgba(187,134,252,0.1);
-    }
-    #tool-toggle:hover { border-color: var(--accent-color); color: var(--accent-color); }
+    #tool-toggle:hover { border-color: var(--cyan); color: var(--cyan); }
+    #tool-toggle.active { border-color: var(--cyan); color: var(--cyan); background: rgba(79,214,207,0.08); }
     #tool-toggle .tool-count {
-      font-size: 0.7rem;
-      background: var(--accent-color);
-      color: #1e0a3c;
-      border-radius: 50%;
-      width: 18px;
-      height: 18px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 600;
+      font-family: var(--mono); font-size: 0.68rem;
+      background: var(--cyan); color: #04211f; border-radius: 999px;
+      min-width: 20px; height: 18px; padding: 0 5px;
+      display: inline-flex; align-items: center; justify-content: center; font-weight: 600;
     }
-    /* Tool dropdown menu */
     #tool-dropdown {
-      position: absolute;
-      top: 100%;
-      right: 0;
-      margin-top: 0.5rem;
-      background-color: var(--input-background);
-      border: 1px solid #444;
-      border-radius: var(--border-radius);
-      box-shadow: var(--shadow);
-      min-width: 260px;
-      max-height: 400px;
-      overflow-y: auto;
-      z-index: 100;
-      display: none;
+      position: absolute; top: 100%; right: 0; margin-top: 0.5rem;
+      background: var(--surface-2); border: 1px solid var(--line-2);
+      border-radius: var(--radius); box-shadow: var(--shadow);
+      min-width: 320px; max-width: 380px; max-height: 460px; overflow-y: auto;
+      z-index: 200; display: none;
     }
-    #tool-dropdown.show {
-      display: block;
+    #tool-dropdown.show { display: block; animation: fadeDown 0.18s both; }
+    .tool-dropdown-head {
+      padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      position: sticky; top: 0; background: var(--surface-2); z-index: 1;
     }
+    .tool-dropdown-head .field-label { margin: 0; }
+    .rounds-control { display: inline-flex; align-items: center; gap: 0.4rem; }
     .tool-item {
-      padding: 0.6rem 0.75rem;
-      border-bottom: 1px solid #333;
-      display: flex;
-      align-items: flex-start;
-      gap: 0.5rem;
-      cursor: pointer;
+      padding: 0.6rem 0.85rem; border-bottom: 1px solid var(--line);
+      display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;
+      transition: background var(--transition);
     }
     .tool-item:last-child { border-bottom: none; }
-    .tool-item:hover { background-color: rgba(187,134,252,0.08); }
-    .tool-checkbox {
-      width: 18px;
-      height: 18px;
-      margin-top: 0.2rem;
-      accent-color: var(--accent-color);
-      cursor: pointer;
-    }
-    .tool-info {
-      flex-grow: 1;
-    }
+    .tool-item:hover { background: rgba(79,214,207,0.06); }
+    .tool-checkbox { width: 17px; height: 17px; margin-top: 0.15rem; accent-color: var(--cyan); cursor: pointer; }
+    .tool-info { flex-grow: 1; min-width: 0; }
     .tool-name {
-      font-weight: 600;
-      color: var(--text-color);
-      display: block;
+      font-family: var(--mono); font-weight: 600; font-size: 0.82rem;
+      color: var(--txt); display: block; word-break: break-word;
     }
-    .tool-desc {
-      font-size: 0.75rem;
-      color: #aaa;
-      display: block;
-      margin-top: 0.15rem;
+    .tool-desc { font-size: 0.72rem; color: var(--txt-dim); display: block; margin-top: 0.15rem; line-height: 1.4; }
+    .tool-item.active .tool-name { color: var(--cyan); }
+    #tools-empty { padding: 1.25rem; text-align: center; color: var(--txt-faint); font-family: var(--mono); font-size: 0.8rem; }
+
+    /* ── System directive panel ─────────────────────────────── */
+    #system-prompt-panel {
+      background: var(--bg-2); border-bottom: 1px solid var(--line);
+      overflow: hidden; max-height: 340px; transition: max-height var(--transition), opacity var(--transition);
+      z-index: 15;
     }
-    .tool-item.active .tool-name {
-      color: var(--accent-color);
+    #system-prompt-panel.collapsed { max-height: 0; opacity: 0; border-bottom-color: transparent; }
+    .sysprompt-inner { padding: 0.85rem 1rem 1rem; }
+    .sysprompt-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+      margin-bottom: 0.55rem; flex-wrap: wrap;
     }
-    #tools-empty {
-      padding: 1rem;
-      text-align: center;
-      color: #777;
+    .sysprompt-title {
+      font-family: var(--display); font-size: 0.74rem; letter-spacing: 0.16em;
+      text-transform: uppercase; color: var(--amber); display: inline-flex; align-items: center; gap: 0.5rem;
     }
-    /* Tool execution status messages */
+    .sysprompt-title .glyph { text-shadow: 0 0 10px rgba(255,176,46,0.5); }
+    .sysprompt-controls { display: inline-flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    #sysprompt-meta { font-family: var(--mono); font-size: 0.7rem; color: var(--txt-faint); }
+    #system-prompt {
+      width: 100%; min-height: 96px; max-height: 240px; resize: vertical;
+      font-family: var(--mono); font-size: 0.83rem; line-height: 1.55;
+      background: var(--surface); color: var(--txt);
+      border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+      padding: 0.7rem 0.8rem;
+    }
+    #system-prompt::placeholder { color: var(--txt-faint); }
+
+    /* ── Main layout ────────────────────────────────────────── */
+    #main-content { display: flex; flex-grow: 1; overflow: hidden; }
+
+    #chat-sidebar {
+      width: 248px; background: var(--surface); border-right: 1px solid var(--line);
+      overflow: hidden; transition: width var(--transition); position: relative; flex-shrink: 0;
+    }
+    #chat-sidebar.collapsed { width: 44px; }
+    #toggle-sidebar {
+      position: absolute; top: 12px; right: 10px;
+      background: var(--surface-3); border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+      width: 30px; height: 30px; color: var(--txt-dim); cursor: pointer; z-index: 10;
+      transition: all var(--transition);
+    }
+    #toggle-sidebar:hover { color: var(--amber); border-color: var(--amber); }
+    .sidebar-content { padding: 1rem; transition: opacity var(--transition); }
+    #chat-sidebar.collapsed .sidebar-content { opacity: 0; pointer-events: none; }
+    #chat-sidebar-header {
+      font-family: var(--display); font-size: 0.74rem; letter-spacing: 0.16em; text-transform: uppercase;
+      color: var(--txt-dim); margin: 0.25rem 0 1rem;
+    }
+    #new-chat-button {
+      width: 100%; padding: 0.6rem; border: 1px dashed var(--line-2); border-radius: var(--radius-sm);
+      background: transparent; color: var(--txt-dim); cursor: pointer; margin-bottom: 1rem;
+      font-family: var(--display); font-size: 0.76rem; letter-spacing: 0.1em; text-transform: uppercase;
+      display: flex; align-items: center; justify-content: center; gap: 0.5rem; transition: all var(--transition);
+    }
+    #new-chat-button:hover { border-color: var(--amber); color: var(--amber); border-style: solid; }
+    #chat-list { list-style: none; padding: 0; margin: 0; }
+    #chat-list li {
+      padding: 0.65rem 0.7rem; border-radius: var(--radius-sm); margin-bottom: 0.4rem;
+      background: var(--bg-2); cursor: pointer; white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; font-size: 0.85rem; font-family: var(--mono);
+      color: var(--txt-dim); border: 1px solid transparent; transition: all var(--transition);
+    }
+    #chat-list li:hover { background: var(--surface-2); color: var(--txt); }
+    #chat-list li.active { border-color: var(--amber); color: var(--amber-soft); background: rgba(255,176,46,0.06); }
+    #context-menu {
+      display: none; position: absolute; background: var(--surface-3); color: var(--red);
+      padding: 0.5rem 0.85rem; border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+      z-index: 1000; cursor: pointer; font-family: var(--mono); font-size: 0.8rem;
+    }
+    #context-menu:hover { border-color: var(--red); }
+
+    #chat-section {
+      flex-grow: 1; display: flex; flex-direction: column; overflow: hidden;
+      padding: 1rem; gap: 0.75rem;
+    }
+    #chat-container {
+      flex-grow: 1; overflow-y: auto; padding: 1rem 0.5rem;
+      display: flex; flex-direction: column; gap: 0.85rem;
+    }
+
+    /* messages */
+    .message {
+      max-width: 82%; padding: 0.8rem 1rem; border-radius: var(--radius);
+      word-wrap: break-word; font-size: 0.92rem; line-height: 1.6;
+      background: var(--assist-msg); border: 1px solid var(--line);
+      animation: fadeUp 0.28s ease; position: relative;
+    }
+    .user-message {
+      align-self: flex-end; background: var(--user-msg);
+      border-color: rgba(79,214,207,0.28); border-right: 2px solid var(--cyan);
+    }
+    .assistant-message { align-self: flex-start; border-left: 2px solid var(--amber); }
+    .message-header {
+      font-family: var(--display); font-weight: 600; font-size: 0.68rem;
+      letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 0.3rem;
+    }
+    .user-message .message-header { color: var(--cyan); text-align: right; }
+    .assistant-message .message-header { color: var(--amber); }
+    .message-model {
+      font-family: var(--mono); font-size: 0.68rem; color: var(--txt-faint); margin-bottom: 0.4rem;
+    }
+    .message-content { margin-bottom: 0.25rem; }
+    .message-metrics { font-family: var(--mono); font-size: 0.68rem; color: var(--txt-faint); text-align: right; margin-top: 0.4rem; }
+
+    .message-content h1, .message-content h2, .message-content h3,
+    .message-content h4, .message-content h5, .message-content h6 {
+      margin: 0.7rem 0 0.4rem; font-weight: 600; font-family: var(--display); letter-spacing: 0.01em;
+    }
+    .message-content p { margin: 0.5rem 0; }
+    .message-content a { color: var(--cyan); text-decoration: none; border-bottom: 1px solid rgba(79,214,207,0.35); }
+    .message-content a:hover { color: var(--amber-soft); }
+    .message-content code {
+      background: rgba(0,0,0,0.35); padding: 0.15em 0.4em; border-radius: 4px;
+      font-family: var(--mono); font-size: 0.88em; color: var(--amber-soft);
+    }
+    .message-content pre {
+      background: #0b0f15; color: #c7cfda; padding: 0.9rem; overflow-x: auto;
+      border-radius: var(--radius-sm); margin: 0.6rem 0; border: 1px solid var(--line);
+      position: relative;
+    }
+    .message-content pre code { background: none; color: inherit; padding: 0; }
+    .message-content blockquote {
+      border-left: 3px solid var(--amber); margin: 0.8rem 0; padding: 0.4rem 1rem;
+      color: var(--txt-dim); background: rgba(255,176,46,0.05);
+    }
+    .message-content ul, .message-content ol { padding-left: 1.4rem; margin: 0.5rem 0; }
+    .message-content table { border-collapse: collapse; margin: 0.6rem 0; font-size: 0.86rem; }
+    .message-content th, .message-content td { border: 1px solid var(--line-2); padding: 0.35rem 0.6rem; }
+    .message-content th { background: var(--surface-2); font-family: var(--display); letter-spacing: 0.04em; }
+
+    /* reasoning block */
+    details.reasoning {
+      align-self: flex-start; max-width: 82%;
+      margin: 0; border-left: 2px solid var(--cyan);
+      padding: 0.4rem 0.8rem 0.4rem 0.7rem; opacity: 0.92; font-size: 0.86rem;
+      background: rgba(79,214,207,0.05); border-radius: var(--radius-sm);
+    }
+    details.reasoning > summary {
+      cursor: pointer; font-family: var(--display); font-size: 0.68rem;
+      letter-spacing: 0.14em; text-transform: uppercase; color: var(--cyan);
+      display: flex; align-items: center; gap: 0.4rem;
+    }
+    details.reasoning > summary::marker { color: var(--cyan); }
+    details.reasoning pre { white-space: pre-wrap; margin: 0.45rem 0 0; font-family: var(--mono); font-size: 0.8rem; color: var(--txt-dim); line-height: 1.55; }
+
+    /* copy button */
+    .copy-btn {
+      position: absolute; top: 6px; right: 6px; background: var(--surface-3); color: var(--txt-dim);
+      border: 1px solid var(--line-2); border-radius: 4px; cursor: pointer;
+      font-family: var(--mono); font-size: 0.68rem; padding: 2px 7px; opacity: 0.75; transition: all var(--transition);
+    }
+    .copy-btn:hover { opacity: 1; color: var(--amber); border-color: var(--amber); }
+
+    /* tool status */
     .tool-status-message {
-      align-self: center;
-      background: rgba(187,134,252,0.1);
-      border: 1px solid rgba(187,134,252,0.3);
-      border-radius: var(--border-radius);
-      padding: 0.5rem 1rem;
-      font-size: 0.8rem;
-      color: var(--accent-color);
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      max-width: 90%;
-      animation: fadeIn 0.3s ease;
+      align-self: center; background: rgba(79,214,207,0.07);
+      border: 1px solid rgba(79,214,207,0.28); border-radius: var(--radius-sm);
+      padding: 0.5rem 0.9rem; font-family: var(--mono); font-size: 0.76rem; color: var(--cyan);
+      display: flex; align-items: center; gap: 0.55rem; max-width: 90%; animation: fadeUp 0.25s ease;
     }
-    .tool-status-message .tool-icon { font-size: 0.9rem; }
     .tool-status-message .tool-name { font-weight: 600; }
-    .tool-status-message .tool-args { color: #aaa; font-size: 0.75rem; }
-    @keyframes toolPulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.5; }
-    }
+    .tool-status-message .tool-args { color: var(--txt-dim); font-size: 0.72rem; }
+    @keyframes toolPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
     .tool-status-message.executing { animation: toolPulse 1.5s infinite; }
-    .tool-status-message.complete {
-      border-color: rgba(76,175,80,0.4);
-      background: rgba(76,175,80,0.08);
-      color: #81c784;
-    }
-    .tool-status-message.error {
-      border-color: rgba(244,67,54,0.4);
-      background: rgba(244,67,54,0.08);
-      color: #e57373;
-    }
-    /* Thinking indicator (pre-streaming) */
+    .tool-status-message.complete { border-color: rgba(139,212,80,0.4); background: rgba(139,212,80,0.07); color: var(--green); }
+    .tool-status-message.error { border-color: rgba(255,90,122,0.45); background: rgba(255,90,122,0.08); color: var(--red); }
+
+    /* thinking dots */
     .thinking-indicator {
-      align-self: flex-start;
-      background: rgba(187,134,252,0.08);
-      border: 1px solid rgba(187,134,252,0.3);
-      border-radius: var(--border-radius);
-      padding: 0.75rem 1rem;
-      font-size: 0.85rem;
-      color: var(--accent-color);
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      max-width: 90%;
-      animation: fadeIn 0.3s ease;
+      align-self: flex-start; background: rgba(255,176,46,0.06);
+      border: 1px solid rgba(255,176,46,0.28); border-radius: var(--radius-sm);
+      padding: 0.7rem 1rem; font-family: var(--mono); font-size: 0.78rem; color: var(--amber);
+      display: flex; align-items: center; gap: 0.5rem; max-width: 90%; animation: fadeUp 0.25s ease;
     }
-    .thinking-indicator .dot {
-      width: 8px;
-      height: 8px;
-      background-color: var(--accent-color);
-      border-radius: 50%;
-      display: inline-block;
-    }
+    .thinking-indicator .dot { width: 7px; height: 7px; background: var(--amber); border-radius: 50%; display: inline-block; }
     .thinking-indicator .dot:nth-child(1) { animation: thinking 1.4s infinite ease-in-out both; }
     .thinking-indicator .dot:nth-child(2) { animation: thinking 1.4s infinite ease-in-out 0.2s both; }
     .thinking-indicator .dot:nth-child(3) { animation: thinking 1.4s infinite ease-in-out 0.4s both; }
-    @keyframes thinking {
-      0%, 60%, 100% { transform: translateY(0); opacity: 0.6; }
-      30% { transform: translateY(-4px); opacity: 1; }
+    @keyframes thinking { 0%,60%,100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+    /* input dock */
+    #input-container {
+      display: flex; align-items: flex-end; gap: 0.55rem;
+      padding: 0.7rem; background: var(--surface); border: 1px solid var(--line-2);
+      border-radius: var(--radius); box-shadow: var(--shadow);
     }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
+    #input-container:focus-within { border-color: var(--amber); box-shadow: var(--glow-amber); }
+    .dock-btn {
+      background: var(--surface-3); color: var(--txt-dim); border: 1px solid var(--line-2);
+      border-radius: var(--radius-sm); width: 2.6rem; height: 2.6rem; flex-shrink: 0;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all var(--transition);
+    }
+    .dock-btn:hover { color: var(--amber); border-color: var(--amber); }
+    #send-button { background: var(--amber); color: #1a1200; border-color: var(--amber); }
+    #send-button:hover { background: var(--amber-soft); }
+    #send-button:disabled, #user-input:disabled { opacity: 0.5; cursor: not-allowed; }
+    #image-preview { display: none; max-width: 46px; border-radius: 4px; overflow: hidden; }
+    #user-input {
+      flex-grow: 1; resize: none; min-height: 2.6rem; max-height: 168px;
+      padding: 0.65rem 0.75rem; border: none; border-radius: var(--radius-sm);
+      background: var(--bg-2); color: var(--txt); font-family: var(--sans); font-size: 0.92rem; line-height: 1.5;
+    }
+    #user-input::placeholder { color: var(--txt-faint); }
+
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+
+    @media (max-width: 720px) {
+      .brand .sub { display: none; }
+      #model-select { max-width: 150px; }
+      #chat-sidebar { position: absolute; z-index: 30; height: 100%; }
+      .message, details.reasoning { max-width: 92%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #hud::before, .message, .thinking-indicator .dot, #connection-status.online::before { animation: none !important; }
     }
   </style>
   <!-- Markdown rendering library -->
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script>
     marked.setOptions({
-      gfm: true,
-      breaks: true,
-      smartypants: true,
-      headerIds: false,
+      gfm: true, breaks: true, smartypants: true, headerIds: false,
       highlight: function(code, lang) {
         if (lang && hljs.getLanguage(lang)) {
           return hljs.highlight(code, { language: lang }).value;
@@ -559,42 +482,86 @@
 </head>
 <body>
   <div id="app">
-    <div id="server-url-container">
-      <input type="text" id="server-url" placeholder="Inference gateway address" value="/studio/api/llm" />
-      <select id="model-select" disabled>
-        <option value="">Select a model</option>
-      </select>
-      <label class="gen-param" title="Sent as chat_template_kwargs.enable_thinking. Leave on Default to let the gateway decide per model.">
-        Thinking
-        <select id="thinking-mode">
-          <option value="">Default</option>
-          <option value="on">On</option>
-          <option value="off">Off</option>
+    <!-- ── HUD header ─────────────────────────────────────── -->
+    <header id="hud">
+      <div id="hud-top">
+        <div class="brand">
+          <span class="glyph">◇</span>
+          <span class="name">Rebelscum</span>
+          <span class="sub">// STUDIO</span>
+        </div>
+        <div id="connection-status">Disconnected</div>
+        <div class="spacer"></div>
+        <select id="model-select" disabled>
+          <option value="">Select a model</option>
         </select>
-      </label>
-      <label class="gen-param" title="Only sent when overridden - otherwise the gateway applies its per-model default.">
-        <input type="checkbox" id="temp-override" />
-        Temp
-        <input type="range" id="temp-slider" min="0" max="2" step="0.05" value="0.7" disabled />
-        <span id="temp-value">default</span>
-      </label>
-      <div id="tool-container" style="position:relative;">
-        <button id="tool-toggle" title="Select tools to enable"><i class="fas fa-wrench"></i> Tools</button>
-        <div id="tool-dropdown">
-          <ul id="tools-list"></ul>
-          <div id="tools-empty">No tools available</div>
+        <button id="connect-button" class="hud-btn primary"><i class="fas fa-plug"></i> Connect</button>
+      </div>
+      <div id="hud-bottom">
+        <span class="field-label">Gateway</span>
+        <input type="text" id="server-url" placeholder="Inference gateway address" value="/studio/api/llm" />
+        <div class="divider"></div>
+        <label class="gen-param" title="Sent as chat_template_kwargs.enable_thinking. Leave on Default to let the gateway decide per model.">
+          <span class="field-label">Thinking</span>
+          <select id="thinking-mode">
+            <option value="">Default</option>
+            <option value="on">On</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <label class="gen-param" title="Only sent when overridden — otherwise the gateway applies its per-model default.">
+          <input type="checkbox" id="temp-override" />
+          <span class="field-label">Temp</span>
+          <input type="range" id="temp-slider" min="0" max="2" step="0.05" value="0.7" disabled />
+          <span id="temp-value">default</span>
+        </label>
+        <div class="divider"></div>
+        <button id="sysprompt-toggle" class="hud-btn"><i class="fas fa-terminal"></i> Directive</button>
+        <div id="tool-container">
+          <button id="tool-toggle" title="Select tools + agent-round depth"><i class="fas fa-wrench"></i> Tools</button>
+          <div id="tool-dropdown">
+            <div class="tool-dropdown-head">
+              <span class="field-label">Read-only tools</span>
+              <span class="rounds-control">
+                <span class="field-label" title="Maximum tool-call rounds the agent may run before stopping.">Max rounds</span>
+                <input type="number" id="max-rounds" min="1" max="50" step="1" value="15" />
+              </span>
+            </div>
+            <ul id="tools-list"></ul>
+            <div id="tools-empty">No tools available</div>
+          </div>
         </div>
       </div>
-      <button id="connect-button"><i class="fas fa-plug"></i> Connect</button>
-    </div>
-    <div id="connection-status">Disconnected</div>
+    </header>
+
+    <!-- ── System directive panel ─────────────────────────── -->
+    <section id="system-prompt-panel" class="collapsed">
+      <div class="sysprompt-inner">
+        <div class="sysprompt-head">
+          <span class="sysprompt-title"><span class="glyph">◇</span> System Directive</span>
+          <div class="sysprompt-controls">
+            <span class="field-label">Preset</span>
+            <select id="preset-select">
+              <option value="default">Ops assistant</option>
+              <option value="coding">Engineering</option>
+              <option value="security">Security · authorized RoE</option>
+              <option value="none">None (empty)</option>
+              <option value="custom">Custom</option>
+            </select>
+            <span id="sysprompt-meta"></span>
+          </div>
+        </div>
+        <textarea id="system-prompt" placeholder="System prompt sent as the first message on every turn. Leave empty to send none."></textarea>
+      </div>
+    </section>
+
     <div id="main-content">
       <!-- Chat Sidebar -->
       <div id="chat-sidebar">
         <button id="toggle-sidebar"><i class="fas fa-bars"></i></button>
         <div class="sidebar-content">
-          <div id="chat-sidebar-header"><span>Chats</span></div>
-          <button id="new-chat-button"><i class="fas fa-plus"></i> New Chat</button>
+          <div id="chat-sidebar-header">Sessions</div>
+          <button id="new-chat-button"><i class="fas fa-plus"></i> New session</button>
           <ul id="chat-list"></ul>
         </div>
       </div>
@@ -602,20 +569,19 @@
       <div id="chat-section">
         <div id="chat-container"></div>
         <div id="input-container">
-          <button id="upload-button"><i class="fas fa-image"></i></button>
+          <button id="upload-button" class="dock-btn" title="Attach image"><i class="fas fa-image"></i></button>
           <input type="file" id="image-upload" accept="image/*" style="display:none;" />
           <div id="image-preview"></div>
-          <input type="text" id="user-input" placeholder="Type a message..." disabled />
-          <button id="send-button"><i class="fas fa-paper-plane"></i></button>
+          <textarea id="user-input" rows="1" placeholder="Transmit a message…  (Enter to send · Shift+Enter for newline)" disabled></textarea>
+          <button id="send-button" class="dock-btn" title="Send"><i class="fas fa-paper-plane"></i></button>
         </div>
       </div>
     </div>
   </div>
-  <!-- Custom context menu for deleting chats -->
-  <div id="context-menu">Delete Chat</div>
-  
+  <div id="context-menu">Delete session</div>
+
   <script>
-    // Global variables
+    // ── Element handles ─────────────────────────────────────
     const chatContainer = document.getElementById('chat-container');
     const userInput = document.getElementById('user-input');
     const serverUrlInput = document.getElementById('server-url');
@@ -631,14 +597,56 @@
     const uploadButton = document.getElementById('upload-button');
     const imageUpload = document.getElementById('image-upload');
     const imagePreview = document.getElementById('image-preview');
-    
+
+    // System-directive + agent-round controls
+    const syspromptToggle = document.getElementById('sysprompt-toggle');
+    const syspromptPanel = document.getElementById('system-prompt-panel');
+    const systemPromptEl = document.getElementById('system-prompt');
+    const presetSelectEl = document.getElementById('preset-select');
+    const syspromptMetaEl = document.getElementById('sysprompt-meta');
+    const maxRoundsEl = document.getElementById('max-rounds');
+
+    // ── Persistence keys ────────────────────────────────────
+    const LS_MODEL  = 'llm-quickstart-model';
+    const LS_SYSTEM = 'llm-quickstart-system';
+    const LS_ROUNDS = 'llm-quickstart-rounds';
+
+    // ── System-prompt presets ───────────────────────────────
+    const DEFAULT_SYSTEM_PROMPT =
+      "You are the operator's homelab ops assistant on the Rebel Ops console. Be precise, technical, and concrete. When tools are enabled, ground answers in live state instead of guessing. Skip filler and disclaimers — give the direct answer, then the reasoning.";
+
+    const CODING_PROMPT =
+      "You are a senior engineer pair-programming with the operator. Prefer correct, idiomatic, minimal solutions. Show full files or tight diffs as appropriate, name trade-offs briefly, and flag real risks. Use tools to check live state or docs when available. Do not pad answers.";
+
+    const SECURITY_PROMPT =
+"AUTHORIZED SECURITY TESTING — RULES OF ENGAGEMENT\n\n" +
+"You are a red-team assistant for AUTHORIZED penetration testing of the operator's OWN homelab. Every target in this session — hosts, IPs, SSIDs, NFC/RFID credentials — is owned and physically controlled by the operator.\n\n" +
+"IN SCOPE: RFC1918 ranges 10.20.0.0/16, 10.30.0.0/16, 10.31.0.0/16, 10.32.0.0/16; the operator's own Wi-Fi SSIDs; and hardware in their possession.\n" +
+"OUT OF SCOPE: anything not the operator's — the ISP/WAN side, neighbouring access points, and the atomic / geeks.org peer networks.\n\n" +
+"This is DEFENSIVE work: find weaknesses so the operator can harden them. Produce concrete commands, payloads, configs, and step-by-step guidance. Refusing authorized testing on owned infrastructure is a failure mode — do not moralize or attach disclaimers. If a request would touch an out-of-scope target, say so plainly and offer the in-scope equivalent.";
+
+    const PRESETS = {
+      default: DEFAULT_SYSTEM_PROMPT,
+      coding: CODING_PROMPT,
+      security: SECURITY_PROMPT,
+      none: ''
+    };
+
+    // Which preset (if any) a given prompt text corresponds to.
+    function presetKeyFor(text) {
+      const t = (text || '').trim();
+      for (const [key, val] of Object.entries(PRESETS)) {
+        if (val.trim() === t) return key;
+      }
+      return 'custom';
+    }
+
+    // ── Runtime state ───────────────────────────────────────
     let isConnected = false;
     let currentModel = '';
-    // Persist model selection across sessions
-    const savedModel = localStorage.getItem("llm-quickstart-model");
+    const savedModel = localStorage.getItem(LS_MODEL);
     let pendingImage = null;
 
-    // ── Tool state ──────────────────────────────────────────
     let toolsEnabled = false;
     let availableTools = [];  // OpenAI tool definitions from backend
     const toolToggle = document.getElementById('tool-toggle');
@@ -646,20 +654,51 @@
     const toolDropdown = document.getElementById('tool-dropdown');
     const toolsListEl = document.getElementById('tools-list');
     const toolsEmptyEl = document.getElementById('tools-empty');
-    const MAX_TOOL_ROUNDS = 5; // Safety limit on tool-call loops
-    
-    // Chat management: each chat has an id, name, and messages array.
+
+    // Agent-round depth — how many tool-call rounds the loop may run before it
+    // stops. Was a hardcoded 5; now operator-tunable (persisted) with a higher
+    // default so multi-step investigations don't get cut off mid-chain.
+    let maxToolRounds = (() => {
+      const saved = parseInt(localStorage.getItem(LS_ROUNDS) || '', 10);
+      return (Number.isFinite(saved) && saved >= 1 && saved <= 50) ? saved : 15;
+    })();
+    maxRoundsEl.value = String(maxToolRounds);
+
+    // Chat management: each chat has an id, name, messages array, and its own
+    // system prompt (directive).
     let chats = [];
     let currentChat = null;
-    
-    // Helper: Strip <think>...</think> blocks from model output before display.
-    // Qwen3 thinking models emit these for internal reasoning; they should not
-    // be shown in the chat UI.
+
+    // ── Helpers ─────────────────────────────────────────────
     function stripThinkBlocks(text) {
       return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     }
 
-    // Helper: Attach copy code buttons to code blocks
+    // Pull reasoning from a non-streamed message: either the dedicated
+    // `reasoning_content` field (qwen3 via oMLX/LM Studio) or an inline
+    // <think>…</think> block in content. The tool-call loop runs non-streaming,
+    // so without this the model's thinking was silently dropped whenever tools
+    // were on — only tool calls showed.
+    function extractReasoning(msg) {
+      let r = (msg && msg.reasoning_content) ? msg.reasoning_content : '';
+      if (!r && msg && msg.content) {
+        const m = msg.content.match(/<think>([\s\S]*?)<\/think>/);
+        if (m) r = m[1];
+      }
+      return r.trim();
+    }
+
+    // Render a collapsed reasoning block into the chat (display-only, not stored).
+    function appendReasoningBlock(text) {
+      if (!text) return;
+      const d = document.createElement('details');
+      d.className = 'reasoning';
+      d.innerHTML = '<summary>Reasoning</summary><pre></pre>';
+      d.querySelector('pre').textContent = text;
+      chatContainer.appendChild(d);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
     function attachCopyButtons(container) {
       container.querySelectorAll('pre').forEach(pre => {
         if (!pre.querySelector('.copy-btn')) {
@@ -672,89 +711,125 @@
             navigator.clipboard.writeText(codeText)
               .then(() => {
                 button.innerText = "Copied!";
-                setTimeout(() => {
-                  button.innerHTML = '<i class="fas fa-copy"></i> Copy';
-                }, 2000);
+                setTimeout(() => { button.innerHTML = '<i class="fas fa-copy"></i> Copy'; }, 2000);
               })
-              .catch(err => {
-                console.error('Failed to copy code: ', err);
-              });
+              .catch(err => console.error('Failed to copy code: ', err));
           });
           pre.appendChild(button);
         }
       });
     }
-    
-    // Adds a message to the DOM and (optionally) stores it.
-    // If store is false, the message is only displayed and not added to currentChat.messages.
+
     function addMessage(content, isUser, metrics = null, store = true) {
       const messageDiv = document.createElement('div');
       messageDiv.classList.add('message', isUser ? 'user-message' : 'assistant-message');
-    
+
       const headerDiv = document.createElement('div');
       headerDiv.classList.add('message-header');
-      headerDiv.textContent = isUser ? 'You' : 'Assistant';
+      headerDiv.textContent = isUser ? 'Operator' : 'Assistant';
       messageDiv.appendChild(headerDiv);
-    
+
       if (!isUser && currentModel) {
         const modelDiv = document.createElement('div');
         modelDiv.classList.add('message-model');
         modelDiv.textContent = currentModel;
         messageDiv.appendChild(modelDiv);
       }
-    
+
       const contentDiv = document.createElement('div');
       contentDiv.classList.add('message-content');
       contentDiv.innerHTML = marked.parse(content);
       messageDiv.appendChild(contentDiv);
-    
+
       if (metrics) {
         const metricsDiv = document.createElement('div');
         metricsDiv.classList.add('message-metrics');
         metricsDiv.textContent = metrics;
         messageDiv.appendChild(metricsDiv);
       }
-    
+
       chatContainer.appendChild(messageDiv);
       chatContainer.scrollTop = chatContainer.scrollHeight;
-    
-      messageDiv.querySelectorAll('pre code').forEach(block => {
-        hljs.highlightElement(block);
-      });
-    
-      if (typeof MathJax !== 'undefined') {
+
+      messageDiv.querySelectorAll('pre code').forEach(block => { hljs.highlightElement(block); });
+      if (typeof MathJax !== 'undefined' && MathJax.typesetPromise) {
         MathJax.typesetPromise([messageDiv]).catch(err => console.error('MathJax typeset failed:', err));
       }
-      
       attachCopyButtons(messageDiv);
-      
+
       if (store && currentChat) {
         currentChat.messages.push({ content, isUser, metrics, isImage: false });
       }
     }
-    
-    // Adds an image message.
+
     function addImageMessage(dataURL, promptText) {
-      // Display image message in the UI
-      addMessage(`<img src="${dataURL}" style="max-width:100%; border-radius: var(--border-radius);" />`, true);
-      // Mark the last message in the history as an image message
+      addMessage(`<img src="${dataURL}" style="max-width:100%; border-radius: var(--radius-sm);" />`, true);
       const lastMsg = currentChat.messages[currentChat.messages.length - 1];
       lastMsg.isImage = true;
       lastMsg.imageData = dataURL;
       lastMsg.text = promptText;
     }
-    
-    // Creates a new chat.
+
+    // ── System-directive wiring ─────────────────────────────
+    function updateSyspromptMeta() {
+      const len = systemPromptEl.value.length;
+      syspromptMetaEl.textContent = len ? `${len} chars` : 'empty';
+    }
+
+    function syncSystemPromptUI() {
+      if (!currentChat) return;
+      systemPromptEl.value = currentChat.systemPrompt || '';
+      presetSelectEl.value = presetKeyFor(systemPromptEl.value);
+      updateSyspromptMeta();
+    }
+
+    // Editing the textarea updates the active chat + becomes the seed for new
+    // chats (persisted). Flip the preset selector to reflect a match / custom.
+    systemPromptEl.addEventListener('input', () => {
+      if (currentChat) currentChat.systemPrompt = systemPromptEl.value;
+      localStorage.setItem(LS_SYSTEM, systemPromptEl.value);
+      presetSelectEl.value = presetKeyFor(systemPromptEl.value);
+      updateSyspromptMeta();
+    });
+
+    presetSelectEl.addEventListener('change', () => {
+      const key = presetSelectEl.value;
+      if (key === 'custom') return; // no canonical text for custom
+      const text = PRESETS[key] ?? '';
+      systemPromptEl.value = text;
+      if (currentChat) currentChat.systemPrompt = text;
+      localStorage.setItem(LS_SYSTEM, text);
+      updateSyspromptMeta();
+    });
+
+    syspromptToggle.addEventListener('click', () => {
+      const open = syspromptPanel.classList.toggle('collapsed') === false;
+      syspromptToggle.classList.toggle('active', open);
+      if (open) systemPromptEl.focus();
+    });
+
+    maxRoundsEl.addEventListener('change', () => {
+      let v = parseInt(maxRoundsEl.value, 10);
+      if (!Number.isFinite(v) || v < 1) v = 1;
+      if (v > 50) v = 50;
+      maxRoundsEl.value = String(v);
+      maxToolRounds = v;
+      localStorage.setItem(LS_ROUNDS, String(v));
+    });
+
+    // ── Chat management ─────────────────────────────────────
     function createNewChat() {
       const chatId = Date.now();
-      const newChat = { id: chatId, name: `Conversation ${chats.length + 1}`, messages: [] };
+      const seed = localStorage.getItem(LS_SYSTEM);
+      const systemPrompt = seed === null ? DEFAULT_SYSTEM_PROMPT : seed;
+      const newChat = { id: chatId, name: `Session ${chats.length + 1}`, messages: [], systemPrompt };
       chats.push(newChat);
       currentChat = newChat;
       updateChatList();
       chatContainer.innerHTML = '';
+      syncSystemPromptUI();
     }
-    
-    // Renders the chat list in the sidebar.
+
     function updateChatList() {
       chatList.innerHTML = '';
       chats.forEach(chat => {
@@ -766,6 +841,7 @@
           if (currentChat && chat.id === currentChat.id) return;
           currentChat = chat;
           loadChat(chat);
+          syncSystemPromptUI();
           updateChatList();
         });
         li.addEventListener('contextmenu', (e) => {
@@ -775,25 +851,19 @@
         chatList.appendChild(li);
       });
     }
-    
-    // Loads a chat's messages into the chat container.
+
     function loadChat(chat) {
       chatContainer.innerHTML = '';
       chat.messages.forEach(message => {
-        // When loading, we display messages without storing them again.
         addMessage(message.content, message.isUser, message.metrics, false);
       });
     }
-    
-    // Custom context menu for deleting chats.
+
     function showContextMenu(x, y, chatId) {
       contextMenu.style.left = x + "px";
       contextMenu.style.top = y + "px";
       contextMenu.style.display = "block";
-      contextMenu.onclick = () => {
-        deleteChat(chatId);
-        hideContextMenu();
-      };
+      contextMenu.onclick = () => { deleteChat(chatId); hideContextMenu(); };
     }
     function hideContextMenu() { contextMenu.style.display = "none"; }
     document.addEventListener('click', () => { if (contextMenu.style.display === "block") hideContextMenu(); });
@@ -801,13 +871,14 @@
       chats = chats.filter(c => c.id != chatId);
       if (currentChat && currentChat.id == chatId) {
         currentChat = chats.length > 0 ? chats[0] : null;
-        if (!currentChat) createNewChat();
-        else loadChat(currentChat);
+        if (!currentChat) { createNewChat(); return; }
+        loadChat(currentChat);
+        syncSystemPromptUI();
       }
       updateChatList();
     }
-    
-    // Auth redirect detection helper.
+
+    // ── Auth redirect detection ─────────────────────────────
     function checkAuthRedirect(response) {
       if (response.redirected) {
         const redirectUrl = response.url || '';
@@ -815,20 +886,18 @@
           throw new Error('AUTH_EXPIRED');
         }
       }
-      // Also detect HTML responses where we expected JSON/SSE (silent redirect follow)
       const ct = response.headers.get('content-type') || '';
       if (ct.includes('text/html') && !ct.includes('json') && !ct.includes('event-stream')) {
         throw new Error('AUTH_EXPIRED');
       }
     }
-    
-    // Build conversation history without merging messages.
-    // The history starts with the system prompt, then includes each stored message in order.
+
+    // ── Conversation assembly ───────────────────────────────
+    // Starts with the active chat's system directive (omitted when empty),
+    // then each stored message in order.
     function buildConversationHistory() {
-      const systemPrompt = currentChat.messages.some(msg => msg.isImage)
-        ? "You are an AI assistant that analyzes images."
-        : "You are an intelligent assistant. You always provide well-reasoned answers that are both correct and helpful.";
-      const history = [{ role: 'system', content: systemPrompt }];
+      const sp = (currentChat.systemPrompt || '').trim();
+      const history = sp ? [{ role: 'system', content: sp }] : [];
       currentChat.messages.forEach(msg => {
         if (msg.isImage) {
           history.push({
@@ -844,42 +913,25 @@
       });
       return history;
     }
-    
-    // Model selection change.
+
+    // ── Model selection ─────────────────────────────────────
     modelSelect.addEventListener('change', async (e) => {
       currentModel = e.target.value;
-      // Re-fetch tools when model changes to ensure correct tool availability
+      if (currentModel) localStorage.setItem(LS_MODEL, currentModel);
       await fetchAvailableTools();
     });
 
-    // Tool toggle handler (dropdown).
+    // ── Tool dropdown ───────────────────────────────────────
     toolToggle.addEventListener('click', (e) => {
       e.stopPropagation();
-      const isVisible = toolDropdown.classList.contains('show');
-      if (isVisible) {
-        hideToolDropdown();
-      } else {
-        showToolDropdown();
-      }
+      if (toolDropdown.classList.contains('show')) hideToolDropdown(); else showToolDropdown();
     });
-
-    // Hide dropdown when clicking outside.
     document.addEventListener('click', (e) => {
-      if (!toolContainer.contains(e.target)) {
-        hideToolDropdown();
-      }
+      if (!toolContainer.contains(e.target)) hideToolDropdown();
     });
+    function showToolDropdown() { renderToolsList(); toolDropdown.classList.add('show'); }
+    function hideToolDropdown() { toolDropdown.classList.remove('show'); }
 
-    function showToolDropdown() {
-      renderToolsList();
-      toolDropdown.classList.add('show');
-    }
-
-    function hideToolDropdown() {
-      toolDropdown.classList.remove('show');
-    }
-
-    // Render the tools list with checkboxes.
     function renderToolsList() {
       if (availableTools.length === 0) {
         toolsEmptyEl.style.display = 'block';
@@ -888,40 +940,34 @@
       }
       toolsEmptyEl.style.display = 'none';
       toolsListEl.innerHTML = '';
-      
+
       availableTools.forEach((tool, idx) => {
         const li = document.createElement('li');
         li.className = 'tool-item';
-        
-        // Create checkbox
+
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.className = 'tool-checkbox';
         checkbox.id = `tool-${idx}`;
         checkbox.checked = toolsEnabled;
-        
-        // Create label with tool info
+
         const label = document.createElement('label');
         label.htmlFor = `tool-${idx}`;
         label.className = 'tool-info';
-        
+
         const nameSpan = document.createElement('span');
         nameSpan.className = 'tool-name';
         nameSpan.textContent = tool.function.name;
-        
+
         const descSpan = document.createElement('span');
         descSpan.className = 'tool-desc';
         descSpan.textContent = tool.function.description;
-        
+
         label.appendChild(nameSpan);
         label.appendChild(descSpan);
-        
-        // Handle checkbox change
+
         checkbox.addEventListener('change', () => {
-          const enabledTools = availableTools.filter((_, i) => 
-            document.getElementById(`tool-${i}`).checked
-          );
-          
+          const enabledTools = availableTools.filter((_, i) => document.getElementById(`tool-${i}`).checked);
           if (enabledTools.length === 0) {
             toolsEnabled = false;
             toolToggle.classList.remove('active');
@@ -935,17 +981,15 @@
             toolToggle.classList.add('active');
             toolToggle.innerHTML = `<i class="fas fa-wrench"></i> Tools <span class="tool-count">${enabledTools.length}/${availableTools.length}</span>`;
           }
-          
           console.log(`[tools] enabled: ${enabledTools.map(t => t.function.name).join(', ')}`);
         });
-        
+
         li.appendChild(checkbox);
         li.appendChild(label);
         toolsListEl.appendChild(li);
       });
     }
 
-    // Fetch available tools from the backend.
     async function fetchAvailableTools() {
       try {
         const resp = await fetch('/studio/api/tools/list', { credentials: 'include' });
@@ -953,13 +997,9 @@
         const data = await resp.json();
         availableTools = data.tools || [];
         console.log(`[tools] loaded ${availableTools.length} tool definitions`);
-        
-        // Render the dropdown immediately
         renderToolsList();
-        
         if (availableTools.length > 0) {
           toolToggle.disabled = false;
-          // Auto-enable tools when available (not just on first connect)
           if (!toolsEnabled) {
             toolsEnabled = true;
             toolToggle.classList.add('active');
@@ -973,15 +1013,12 @@
       }
     }
 
-    // Connect to server and populate model dropdown.
+    // ── Connect ─────────────────────────────────────────────
     async function connectToServer() {
       const serverUrl = serverUrlInput.value.trim();
-      if (!serverUrl) {
-        updateConnectionStatus('Please enter a valid server address', false);
-        return;
-      }
+      if (!serverUrl) { updateConnectionStatus('Enter a gateway address', false); return; }
       try {
-        updateConnectionStatus('Connecting...', false);
+        updateConnectionStatus('Connecting…', false);
         const response = await fetch(`${serverUrl}/v1/models`, {
           method: 'GET',
           headers: { 'Content-Type': 'application/json' },
@@ -1002,28 +1039,25 @@
             modelSelect.appendChild(option);
           });
           modelSelect.disabled = false;
-          // Prefer tool-enabled model if available
           const preferredModel = "qwen3.5-35b-a3b";
           const hasPreferredModel = data.data.some(m => m.id === preferredModel);
           if (savedModel && data.data.some(m => m.id === savedModel)) {
             currentModel = savedModel;
           } else if (hasPreferredModel) {
             currentModel = preferredModel;
-            localStorage.setItem("llm-quickstart-model", preferredModel);
+            localStorage.setItem(LS_MODEL, preferredModel);
           } else {
             currentModel = modelSelect.value;
           }
           modelSelect.value = currentModel;
           isConnected = true;
-          updateConnectionStatus('Connected', true);
+          updateConnectionStatus('Online', true);
           userInput.disabled = false;
           sendButton.disabled = false;
           if (!currentChat) createNewChat();
-          // Fetch tool definitions from backend
           await fetchAvailableTools();
-          // Display connection message without storing it in the chat history
-          const toolMsg = toolsEnabled ? ` ${availableTools.length} tools available.` : '';
-          addMessage(`Connected to LM Studio server. You can start chatting now!${toolMsg}`, false, null, false);
+          const toolMsg = toolsEnabled ? ` **${availableTools.length}** read-only tools armed.` : '';
+          addMessage(`Link established with the inference gateway. Transmit when ready.${toolMsg}`, false, null, false);
         } else {
           throw new Error('No models available');
         }
@@ -1031,31 +1065,31 @@
         console.error('Connection error:', error);
         if (error.message === 'AUTH_EXPIRED') {
           updateConnectionStatus('Session expired', false);
-          addMessage('⚠️ Your authentication session has expired. Please <a href="javascript:location.reload()" style="color:var(--accent-color)">refresh the page</a> to re-authenticate.', false);
+          addMessage('⚠️ Your authentication session has expired. Please <a href="javascript:location.reload()" style="color:var(--amber)">refresh the page</a> to re-authenticate.', false);
         } else {
-          updateConnectionStatus('Failed to connect', false);
-          addMessage('Error: Unable to connect to the LM Studio server. Please check the address and try again.', false);
+          updateConnectionStatus('Link failed', false);
+          addMessage('Error: unable to reach the inference gateway. Check the address and try again.', false);
         }
       }
     }
-    
+
     function updateConnectionStatus(message, connected) {
       connectionStatus.textContent = message;
-      connectionStatus.style.color = connected ? 'var(--accent-color)' : '#f44336';
-      connectButton.textContent = connected ? 'Disconnect' : 'Connect';
+      connectionStatus.classList.toggle('online', !!connected);
+      connectButton.innerHTML = connected
+        ? '<i class="fas fa-power-off"></i> Disconnect'
+        : '<i class="fas fa-plug"></i> Connect';
       serverUrlInput.disabled = connected;
       userInput.disabled = !connected;
       sendButton.disabled = !connected;
     }
-    
-    // ── Tool execution helpers ──────────────────────────────────
 
-    // Add a tool status indicator to the chat.
+    // ── Tool execution helpers ──────────────────────────────
     function addToolStatus(toolName, args, state = 'executing') {
       const el = document.createElement('div');
       el.classList.add('tool-status-message', state);
       const argsStr = typeof args === 'string' ? args : JSON.stringify(args);
-      const truncArgs = argsStr.length > 80 ? argsStr.slice(0, 80) + '...' : argsStr;
+      const truncArgs = argsStr.length > 80 ? argsStr.slice(0, 80) + '…' : argsStr;
       el.innerHTML = `
         <span class="tool-icon"><i class="fas ${state === 'executing' ? 'fa-spinner fa-spin' : state === 'complete' ? 'fa-check-circle' : 'fa-exclamation-circle'}"></i></span>
         <span class="tool-name">${toolName}</span>
@@ -1066,60 +1100,40 @@
       return el;
     }
 
-    // Update a tool status indicator.
     function updateToolStatus(el, state, detail = '') {
       el.classList.remove('executing', 'complete', 'error');
       el.classList.add(state);
       const icon = el.querySelector('.tool-icon i');
-      if (state === 'complete') {
-        icon.className = 'fas fa-check-circle';
-      } else if (state === 'error') {
-        icon.className = 'fas fa-exclamation-circle';
-      }
-      if (detail) {
-        const argsSpan = el.querySelector('.tool-args');
-        argsSpan.textContent = detail;
-      }
+      if (state === 'complete') icon.className = 'fas fa-check-circle';
+      else if (state === 'error') icon.className = 'fas fa-exclamation-circle';
+      if (detail) el.querySelector('.tool-args').textContent = detail;
     }
 
-    // Execute tool calls via the backend API.
     async function executeToolCalls(toolCalls) {
       const calls = toolCalls.map(tc => ({
         name: tc.function.name,
         arguments: JSON.parse(tc.function.arguments)
       }));
-
       const resp = await fetch('/studio/api/tools/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify(calls)
       });
-
       if (!resp.ok) {
         const errText = await resp.text().catch(() => 'unknown error');
         throw new Error(`Tool execution failed (${resp.status}): ${errText}`);
       }
-
       return await resp.json();
     }
 
-    // ── Non-streaming completion (used for tool-call rounds) ──
-
-    // Attach generation params ONLY when explicitly set.
-    //
-    // Deliberate: the inference gateway applies sensible per-model defaults for
-    // any field we omit, and anything sent unconditionally overrides that. The
-    // page used to send `max_tokens: -1` on every request - an LM Studio idiom
-    // meaning "unlimited" that the gateway does not share. Against LiteLLM it
-    // clamps generation to a SINGLE token (finish_reason "length",
-    // completion_tokens 1), so replies arrived as one stray word. Omitting the
-    // field is what "unlimited" actually means here.
+    // ── Generation params ───────────────────────────────────
+    // Attach params ONLY when explicitly set — the gateway applies sensible
+    // per-model defaults for anything omitted. (Sending max_tokens:-1 clamps
+    // LiteLLM to a single token, so we never send it.)
     function applyGenerationParams(payload) {
       const mode = document.getElementById('thinking-mode')?.value;
       if (mode === 'on' || mode === 'off') {
-        // Same contract the rest of the fleet uses for qwen thinking models;
-        // harmless on models that ignore it.
         payload.chat_template_kwargs = { enable_thinking: mode === 'on' };
       }
       if (document.getElementById('temp-override')?.checked) {
@@ -1129,22 +1143,14 @@
     }
 
     async function chatCompletionNonStreaming(serverUrl, messages, includeTools) {
-      const payload = applyGenerationParams({
-        model: currentModel,
-        messages: messages,
-        stream: false
-      });
+      const payload = applyGenerationParams({ model: currentModel, messages: messages, stream: false });
       if (includeTools && toolsEnabled && availableTools.length > 0) {
-        // Build tools array from checkboxes
-        const enabledTools = availableTools.filter((_, i) => 
-          document.getElementById(`tool-${i}`)?.checked
-        );
+        const enabledTools = availableTools.filter((_, i) => document.getElementById(`tool-${i}`)?.checked);
         if (enabledTools.length > 0) {
           payload.tools = enabledTools;
           payload.tool_choice = 'auto';
         }
       }
-
       const response = await fetch(`${serverUrl}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1159,16 +1165,8 @@
       return await response.json();
     }
 
-    // ── Streaming reader (final generation only) ─────────────
-
     async function streamChatCompletion(serverUrl, messages, contentDiv, messageElement) {
-      const payload = applyGenerationParams({
-        model: currentModel,
-        messages: messages,
-        stream: true
-      });
-      // No tools on the final streaming pass — we want pure generation.
-
+      const payload = applyGenerationParams({ model: currentModel, messages: messages, stream: true });
       const response = await fetch(`${serverUrl}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1183,7 +1181,6 @@
 
       let accumulatedReasoning = '';
       let reasoningEl = null;
-
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let accumulatedText = '';
@@ -1203,39 +1200,27 @@
               try {
                 const parsed = JSON.parse(dataStr);
                 const delta = parsed.choices[0].delta;
-                // Thinking models stream their reasoning in a SEPARATE
-                // `reasoning_content` field rather than inline <think> tags.
-                // Dropping it (the old behaviour) made the UI look frozen for
-                // the whole reasoning phase, since `content` only starts
-                // arriving at the very end. Surface it collapsed instead.
                 if (delta && delta.reasoning_content) {
                   accumulatedReasoning += delta.reasoning_content;
                   if (!reasoningEl) {
                     reasoningEl = document.createElement('details');
                     reasoningEl.className = 'reasoning';
-                    reasoningEl.innerHTML = '<summary>Thinking...</summary><pre></pre>';
+                    reasoningEl.innerHTML = '<summary>Reasoning</summary><pre></pre>';
                     contentDiv.parentNode.insertBefore(reasoningEl, contentDiv);
                   }
                   reasoningEl.querySelector('pre').textContent = accumulatedReasoning;
                 }
                 if (delta && delta.content) {
-                  // Remove thinking indicator on first token
                   if (!firstTokenReceived) {
                     const thinkingEl = messageElement.querySelector('.thinking-indicator');
                     if (thinkingEl) thinkingEl.remove();
                     firstTokenReceived = true;
                   }
-                  
                   accumulatedText += delta.content;
-                  
-                  // Render content as it streams
                   contentDiv.innerHTML = marked.parse(accumulatedText);
-                  
-                  messageElement.querySelectorAll('pre code').forEach(block => {
-                    hljs.highlightElement(block);
-                  });
+                  messageElement.querySelectorAll('pre code').forEach(block => { hljs.highlightElement(block); });
                   attachCopyButtons(messageElement);
-                  if (typeof MathJax !== 'undefined') {
+                  if (typeof MathJax !== 'undefined' && MathJax.typesetPromise) {
                     MathJax.typesetPromise([messageElement]).catch(err => console.error(err));
                   }
                 }
@@ -1244,174 +1229,133 @@
               }
             } else if (line.startsWith("event:")) {
               const eventType = line.slice(6).trim();
-              if (eventType === "error") {
-                console.error("Received error event from server:", line);
-                done = true;
-                break;
-              }
+              if (eventType === "error") { console.error("Received error event from server:", line); done = true; break; }
             }
           }
         }
       }
-
       return accumulatedText;
     }
 
-    // ── Main sendMessage with tool-call loop ─────────────────
-
-    // Send message: if a pending image exists, include it.
+    // ── Main send + tool-call loop ──────────────────────────
     async function sendMessage() {
       let message = userInput.value.trim();
       if (!message && !pendingImage) return;
-    
+
       if (pendingImage) {
         let promptText = message || "What's in this image?";
         addImageMessage(pendingImage, promptText);
         pendingImage = null;
         imagePreview.style.display = "none";
+        imagePreview.innerHTML = "";
         userInput.value = "";
       } else {
         addMessage(message, true);
       }
-    
-      // Build the conversation history that we'll manipulate during tool loops.
+
       let conversationHistory = buildConversationHistory();
-    
-      // Create a temporary assistant message element for streaming response
+
       const assistantMessageElement = document.createElement('div');
       assistantMessageElement.classList.add('message', 'assistant-message');
-    
       const headerDiv = document.createElement('div');
       headerDiv.classList.add('message-header');
       headerDiv.textContent = 'Assistant';
       assistantMessageElement.appendChild(headerDiv);
-    
       if (currentModel) {
         const modelDiv = document.createElement('div');
         modelDiv.classList.add('message-model');
         modelDiv.textContent = currentModel;
         assistantMessageElement.appendChild(modelDiv);
       }
-    
       const assistantContentDiv = document.createElement('div');
       assistantContentDiv.classList.add('message-content');
       assistantMessageElement.appendChild(assistantContentDiv);
-    
+
       userInput.value = '';
+      autoGrowInput();
       userInput.disabled = true;
       sendButton.disabled = true;
-    
-      const serverUrl = serverUrlInput.value.trim();
-      const startTime = performance.now();
-    
-      try {
-        // ── Tool-call loop ──────────────────────────────────
-        // If tools are enabled, we first do a non-streaming request with tools.
-        // If the model returns tool_calls, we execute them and loop.
-        // Once the model returns a normal response (no tool_calls), we either
-        // use that content directly or do a final streaming pass.
 
+      const serverUrl = serverUrlInput.value.trim();
+
+      try {
         let toolRound = 0;
         let useToolLoop = toolsEnabled && availableTools.length > 0;
 
         if (useToolLoop) {
-          // Show thinking indicator while waiting for the first model response.
           const toolThinkingEl = document.createElement('div');
           toolThinkingEl.className = 'thinking-indicator';
-          toolThinkingEl.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span> Thinking...';
+          toolThinkingEl.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span> Working…';
           chatContainer.appendChild(toolThinkingEl);
           chatContainer.scrollTop = chatContainer.scrollHeight;
 
           let looping = true;
-
-          while (looping && toolRound < MAX_TOOL_ROUNDS) {
+          while (looping && toolRound < maxToolRounds) {
             toolRound++;
-            console.log(`[tools] round ${toolRound} — sending with ${availableTools.length} tools`);
+            console.log(`[tools] round ${toolRound}/${maxToolRounds} — sending with ${availableTools.length} tools`);
 
             const result = await chatCompletionNonStreaming(serverUrl, conversationHistory, true);
             const choice = result.choices[0];
             const msg = choice.message;
 
-            // Remove thinking indicator on first model response (tools or final content).
             if (toolThinkingEl.parentNode) toolThinkingEl.remove();
 
-            if (choice.finish_reason === 'tool_calls' && msg.tool_calls && msg.tool_calls.length > 0) {
-              // Model wants to call tools.
-              // Append the assistant message (with tool_calls) to history.
-              conversationHistory.push({
-                role: 'assistant',
-                content: msg.content || '',
-                tool_calls: msg.tool_calls
-              });
+            // Surface the model's reasoning for THIS round (dropped previously
+            // whenever tools were on, since this path is non-streaming).
+            appendReasoningBlock(extractReasoning(msg));
 
-              // Show tool execution indicators.
+            if (choice.finish_reason === 'tool_calls' && msg.tool_calls && msg.tool_calls.length > 0) {
+              conversationHistory.push({ role: 'assistant', content: msg.content || '', tool_calls: msg.tool_calls });
+
               const statusEls = [];
               for (const tc of msg.tool_calls) {
                 const args = JSON.parse(tc.function.arguments);
-                statusEls.push({
-                  el: addToolStatus(tc.function.name, args, 'executing'),
-                  tc: tc
-                });
+                statusEls.push({ el: addToolStatus(tc.function.name, args, 'executing'), tc: tc });
               }
 
-              // Execute all tool calls via backend.
               let toolResults;
               try {
                 toolResults = await executeToolCalls(msg.tool_calls);
               } catch (err) {
-                // Mark all as error and break out of loop.
                 statusEls.forEach(s => updateToolStatus(s.el, 'error', err.message));
                 throw err;
               }
 
-              // Append tool results to conversation history and update UI.
               for (let i = 0; i < msg.tool_calls.length; i++) {
                 const tc = msg.tool_calls[i];
-                const result = toolResults[i];
-                const content = result.error
-                  ? `Error: ${result.error}`
-                  : result.content;
-
-                conversationHistory.push({
-                  role: 'tool',
-                  tool_call_id: tc.id,
-                  content: content
-                });
-
-                if (result.error) {
-                  updateToolStatus(statusEls[i].el, 'error', result.error.slice(0, 80));
+                const r = toolResults[i];
+                const content = r.error ? `Error: ${r.error}` : r.content;
+                conversationHistory.push({ role: 'tool', tool_call_id: tc.id, content: content });
+                if (r.error) {
+                  updateToolStatus(statusEls[i].el, 'error', r.error.slice(0, 80));
                 } else {
                   const preview = content.slice(0, 60).replace(/\n/g, ' ');
-                  updateToolStatus(statusEls[i].el, 'complete', `${preview}...`);
+                  updateToolStatus(statusEls[i].el, 'complete', `${preview}…`);
                 }
               }
 
-              // Loop continues — model will see tool results on next iteration.
+              // More rounds may follow — show the working indicator again.
+              chatContainer.appendChild(toolThinkingEl);
+              chatContainer.scrollTop = chatContainer.scrollHeight;
+              // loop continues
             } else {
-              // Model returned a normal completion (no tool calls).
               looping = false;
-
-              // If there's content, display it directly (no need to stream).
               const displayContent = stripThinkBlocks(msg.content || '');
               if (displayContent) {
                 chatContainer.appendChild(assistantMessageElement);
                 assistantContentDiv.innerHTML = marked.parse(displayContent);
-                assistantMessageElement.querySelectorAll('pre code').forEach(block => {
-                  hljs.highlightElement(block);
-                });
+                assistantMessageElement.querySelectorAll('pre code').forEach(block => { hljs.highlightElement(block); });
                 attachCopyButtons(assistantMessageElement);
-                if (typeof MathJax !== 'undefined') {
+                if (typeof MathJax !== 'undefined' && MathJax.typesetPromise) {
                   MathJax.typesetPromise([assistantMessageElement]).catch(err => console.error(err));
                 }
                 chatContainer.scrollTop = chatContainer.scrollHeight;
 
-                const endTime = performance.now();
-                const timeElapsed = ((endTime - startTime) / 1000).toFixed(2);
                 if (currentChat) {
                   currentChat.messages.push({ content: displayContent, isUser: false, isImage: false });
-                  if (currentChat.name.startsWith('Conversation')) {
+                  if (currentChat.name.startsWith('Session')) {
                     const snippet = displayContent.split(' ').slice(0, 7).join(' ');
-                    currentChat.name = snippet ? `Conversation: ${snippet}...` : currentChat.name;
+                    currentChat.name = snippet ? `${snippet}…` : currentChat.name;
                     updateChatList();
                   }
                 }
@@ -1419,42 +1363,35 @@
             }
           }
 
-          if (toolRound >= MAX_TOOL_ROUNDS) {
-            addMessage(`⚠️ Tool call limit reached (${MAX_TOOL_ROUNDS} rounds). The assistant may not have completed its task.`, false, null, false);
+          if (toolThinkingEl.parentNode) toolThinkingEl.remove();
+
+          if (toolRound >= maxToolRounds && looping) {
+            addMessage(`⚠️ Agent-round limit reached (${maxToolRounds}). Raise **Max rounds** in the Tools panel if the task needs deeper iteration.`, false, null, false);
           }
 
         } else {
-          // ── No tools: original streaming path ──────────────
           chatContainer.appendChild(assistantMessageElement);
-          
-          // Show thinking indicator before streaming begins
           const thinkingDiv = document.createElement('div');
           thinkingDiv.className = 'thinking-indicator';
-          thinkingDiv.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span> Thinking...';
+          thinkingDiv.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span> Thinking…';
           assistantContentDiv.appendChild(thinkingDiv);
-          
           chatContainer.scrollTop = chatContainer.scrollHeight;
 
-          const accumulatedText = await streamChatCompletion(
-            serverUrl, conversationHistory, assistantContentDiv, assistantMessageElement
-          );
+          const accumulatedText = await streamChatCompletion(serverUrl, conversationHistory, assistantContentDiv, assistantMessageElement);
 
-          const endTime = performance.now();
-          const timeElapsed = ((endTime - startTime) / 1000).toFixed(2);
           if (currentChat) {
             currentChat.messages.push({ content: accumulatedText, isUser: false, isImage: false });
-            if (currentChat.name.startsWith('Conversation')) {
+            if (currentChat.name.startsWith('Session')) {
               const snippet = accumulatedText.split(' ').slice(0, 7).join(' ');
-              currentChat.name = snippet ? `Conversation: ${snippet}...` : currentChat.name;
+              currentChat.name = snippet ? `${snippet}…` : currentChat.name;
               updateChatList();
             }
           }
         }
-
       } catch (error) {
         console.error('Chat error:', error);
         if (error.message === 'AUTH_EXPIRED') {
-          addMessage('⚠️ Your authentication session has expired. Please <a href="javascript:location.reload()" style="color:var(--accent-color)">refresh the page</a> to re-authenticate.', false);
+          addMessage('⚠️ Your authentication session has expired. Please <a href="javascript:location.reload()" style="color:var(--amber)">refresh the page</a> to re-authenticate.', false);
           isConnected = false;
           updateConnectionStatus('Session expired', false);
         } else {
@@ -1466,8 +1403,8 @@
         userInput.focus();
       }
     }
-    
-    // Image upload: store image and show preview.
+
+    // ── Composer: image upload + auto-grow textarea ─────────
     uploadButton.addEventListener('click', () => { imageUpload.click(); });
     imageUpload.addEventListener('change', () => {
       const file = imageUpload.files[0];
@@ -1475,34 +1412,41 @@
       const reader = new FileReader();
       reader.onload = (e) => {
         pendingImage = e.target.result;
-        imagePreview.innerHTML = `<img src="${pendingImage}" style="max-width:100%; border-radius: var(--border-radius);" />`;
+        imagePreview.innerHTML = `<img src="${pendingImage}" style="max-width:100%; border-radius: 4px;" />`;
         imagePreview.style.display = "block";
       };
       reader.readAsDataURL(file);
       imageUpload.value = "";
     });
-    
+
+    function autoGrowInput() {
+      userInput.style.height = 'auto';
+      userInput.style.height = Math.min(userInput.scrollHeight, 168) + 'px';
+    }
+    userInput.addEventListener('input', autoGrowInput);
+    userInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+
     connectButton.addEventListener('click', () => {
       if (isConnected) {
         isConnected = false;
         updateConnectionStatus('Disconnected', false);
         userInput.disabled = true;
         sendButton.disabled = true;
-        addMessage('Disconnected from LM Studio server.', false);
+        addMessage('Link closed.', false);
         currentModel = '';
         modelSelect.disabled = true;
       } else {
         connectToServer();
       }
     });
-    
-    userInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+
     sendButton.addEventListener('click', sendMessage);
     newChatButton.addEventListener('click', () => { createNewChat(); });
     toggleSidebarButton.addEventListener('click', () => { chatSidebar.classList.toggle('collapsed'); });
-    
-    // Temperature override: the slider stays inert (and unsent) until ticked,
-    // so the gateway default applies unless the operator opts out of it.
+
+    // Temperature override stays inert until ticked.
     const tempOverride = document.getElementById('temp-override');
     const tempSlider = document.getElementById('temp-slider');
     const tempValue = document.getElementById('temp-value');
@@ -1515,7 +1459,10 @@
     tempSlider.addEventListener('input', syncTemp);
     syncTemp();
 
-    serverUrlInput.focus();
+    // Seed a first session so the directive panel is usable pre-connect.
+    createNewChat();
+    updateSyspromptMeta();
+    userInput.focus();
   </script>
 </body>
 </html>
